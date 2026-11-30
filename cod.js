@@ -369,6 +369,7 @@ function cfSnap() { // simpan hasil pencocokan (cocok manifest, nama toko, jumla
     if (hasM && !r.mn) { r.mn = 1; d = true }
     if (used.has(r) && !r.mf) { r.mf = 1; d = true }
     const tk = cfToko(r.resi); if (tk && r.tk !== tk) { r.tk = tk; d = true }
+    if (cfEntry(r.resi) && !r.bm) { r.bm = 1; d = true } // ada di data BigSeller (termasuk yang 'Punya Kantor')
     const key = day + '|' + r.eks; if (!(key in bc)) bc[key] = cfBsCount(day, r.eks);
     if (bc[key] > 0 && r.bn !== bc[key]) { r.bn = bc[key]; d = true }
     if (d) ch.push(r);
@@ -384,8 +385,9 @@ function cfGrpHtml(g) {
     `<td class="nw">${g.krg}PCS</td><td class="nw">${cfDt(r.ts)}</td><td class="nw">${cfTm(r.ts)}</td><td class="nw"><button class="btn ghost sm" data-cfedit="${esc(r.id)}">Edit</button> <button class="btn ghost sm" data-cfdel="${esc(r.id)}">Hapus</button></td></tr>`).join('');
   const mm = r => r.mf || cfUsedSet.has(r), kantor = g.full.filter(r => r.st === 'Punya Kantor').length, hasM = cfM().length > 0;
   const cocok = g.full.filter(r => r.st !== 'Punya Kantor' && mm(r)).length, salah = g.full.filter(r => r.st !== 'Punya Kantor' && (hasM || r.mn) && !mm(r)).length, belum = Math.max(0, g.krg - g.all);
-  const bn = kantor ? (cfBsCount(g.day, g.eks) || Math.max(0, ...g.full.map(r => r.bn || 0))) : 0; // data BigSeller (tampil bila ada yang 'Punya Kantor')
-  return `<div class="cfgh"><div><b>${esc(g.eks)}</b> - Karung ${g.n} <span class="tag${full ? ' cfokt' : ''}">(Cocok ${NF(cocok)}/${NF(g.krg)})</span> ${kantor ? ` <span class="tag cfyl">(Punya Kantor ${NF(kantor)}/${NF(g.krg)})</span>` : ''} <span class="tag${salah ? ' ed' : ''}">(Tidak Sesuai Manifest ${NF(salah)}/${NF(g.krg)})</span> <span class="tag">(belum di scan ${NF(belum)}/${NF(g.krg)})</span>${bn ? ` <span class="tag">(Data Big Seller ${NF(bn)}/${NF(g.krg)})</span>` : ''}</div>` +
+  const bn = cfBsCount(g.day, g.eks) || Math.max(0, ...g.full.map(r => r.bn || 0)); // jumlah data BigSeller (0 bila belum pernah diupload)
+  const bm = bn ? g.full.filter(r => r.bm || cfEntry(r.resi)).length : g.full.length; // yang discan & ada di BigSeller (Punya Kantor ikut dihitung); belum ada BigSeller: semua yang discan
+  return `<div class="cfgh"><div><b>${esc(g.eks)}</b> - Karung ${g.n} <span class="tag${full ? ' cfokt' : ''}">(Cocok ${NF(cocok)}/${NF(g.krg)})</span> ${kantor ? ` <span class="tag cfyl">(Punya Kantor ${NF(kantor)}/${NF(g.krg)})</span>` : ''} <span class="tag${salah ? ' ed' : ''}">(Tidak Sesuai Manifest ${NF(salah)}/${NF(g.krg)})</span> <span class="tag">(Belum di Scan ${NF(belum)}/${NF(g.krg)})</span> <span class="tag">(Data Big Seller ${NF(bm)}/${NF(bn)})</span></div>` +
     `<div class="cfbtns"><button class="btn ghost sm" data-cfx="xls" data-k="${esc(g.k)}" type="button">Excel</button><button class="btn ghost sm" data-cfx="pdf" data-k="${esc(g.k)}" type="button">PDF</button></div></div>` +
     `<div class="tw"><table style="min-width:900px"><thead><tr><th>No</th><th>Nomor Resi Pengembalian</th><th>Nama Toko</th><th>Check Status</th><th>Check Deskripsi</th><th>Ket. Karung</th><th>Tgl Check</th><th>Waktu</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
