@@ -2,7 +2,7 @@
    Dimuat setelah script.js: memakai helper & data milik script.js (commit, msg, esc, dayWIB, openState, snBeep, dst).
    Data: koleksi Firestore "codfail" (1 dokumen per resi yang discan) dan dokumen settings/cfdata (manifest + data BigSeller). */
 const CF_EKS = ['J&T', 'SPX', 'GTL', 'SI CEPAT', 'CARGO', 'JNE', 'LEX'];
-const CF_ST = ['Baik', 'Barang ditukar', 'Rusak', 'Lecet', 'Kurang', 'Salah barang'];
+const CF_ST = ['Baik', 'Barang ditukar', 'Rusak', 'Lecet', 'Kurang', 'Salah barang', 'Punya Kantor'];
 const CF_COLS = ['No', 'Tgl Transaksi', 'Nomor Resi Pengembalian', 'Nama Toko', 'Check Status', 'Check Deskripsi', 'Ket. Karung', 'Tgl Check', 'Waktu Check'];
 const CF_W = [6, 14, 26, 28, 18, 22, 14, 14, 9];
 const CF_H = { // nama kolom Excel BigSeller (huruf kecil)
@@ -356,14 +356,36 @@ function cfFiltered() { // kelompok dengan baris yang lolos filter
   });
   return out;
 }
+const cfTokoR = r => cfToko(r.resi) || r.tk || ''; // nama toko: dari BigSeller, atau salinan yang sudah tersimpan di data scan
+function cfBsCount(day, eks) { // jumlah data BigSeller pada hari & ekspedisi itu
+  const seen = new Set(); let n = 0;
+  cfBsMap().forEach(en => { if (seen.has(en)) return; seen.add(en); if (en.d === day && (!en.e || en.e === eks)) n++ });
+  return n;
+}
+function cfSnap() { // simpan hasil pencocokan (cocok manifest, nama toko, jumlah BigSeller) pada data scan: Grup Harian tetap sama walau manifest / BigSeller dihapus
+  const hasM = cfM().length > 0, used = hasM ? cfMatch().used : new Set(), ch = [], bc = {};
+  codfail.forEach(r => {
+    let d = false; const day = r.day || dayWIB(r.ts);
+    if (hasM && !r.mn) { r.mn = 1; d = true }
+    if (used.has(r) && !r.mf) { r.mf = 1; d = true }
+    const tk = cfToko(r.resi); if (tk && r.tk !== tk) { r.tk = tk; d = true }
+    const key = day + '|' + r.eks; if (!(key in bc)) bc[key] = cfBsCount(day, r.eks);
+    if (bc[key] > 0 && r.bn !== bc[key]) { r.bn = bc[key]; d = true }
+    if (d) ch.push(r);
+  });
+  if (ch.length) commit(ch.map(r => ['codfail', 'set', r]));
+}
+const cfRowCls = r => r.st === 'Punya Kantor' ? 'cfwait' : (r.st || 'Baik') !== 'Baik' ? 'cfwarn' : (r.mf || cfUsedSet.has(r)) ? 'cfok' : '';
 function cfGrpHtml(g) {
   const full = g.krg > 0 && g.all >= g.krg;
-  const rows = g.rows.map(r => `<tr${(r.st || 'Baik') !== 'Baik' ? ' class="cfwarn"' : cfUsedSet.has(r) ? ' class="cfok"' : ''}><td>${g.pos[r.id]}</td><td><b>${esc(r.resi)}</b></td><td>${esc(cfToko(r.resi) || '-')}</td>` +
+  const rows = g.rows.map(r => `<tr${cfRowCls(r) ? ' class="' + cfRowCls(r) + '"' : ''}><td>${g.pos[r.id]}</td><td><b>${esc(r.resi)}</b></td><td>${esc(cfTokoR(r) || '-')}</td>` +
     `<td><select data-cfst="${esc(r.id)}">${CF_ST.map(s => `<option${s === (r.st || 'Baik') ? ' selected' : ''}>${s}</option>`).join('')}</select></td>` +
     `<td><input data-cfds="${esc(r.id)}" value="${esc(r.ds || '')}" placeholder="Deskripsi" autocomplete="off"></td>` +
     `<td class="nw">${g.krg}PCS</td><td class="nw">${cfDt(r.ts)}</td><td class="nw">${cfTm(r.ts)}</td><td class="nw"><button class="btn ghost sm" data-cfedit="${esc(r.id)}">Edit</button> <button class="btn ghost sm" data-cfdel="${esc(r.id)}">Hapus</button></td></tr>`).join('');
-  const hasM = cfM().length > 0, cocok = g.full.filter(r => cfUsedSet.has(r)).length, salah = hasM ? g.full.length - cocok : 0, belum = Math.max(0, g.krg - g.all);
-  return `<div class="cfgh"><div><b>${esc(g.eks)}</b> - Karung ${g.n} <span class="tag${full ? ' cfokt' : ''}">(Cocok ${NF(cocok)}/${NF(g.krg)})</span> <span class="tag${salah ? ' ed' : ''}">(Tidak Sesuai Manifest ${NF(salah)}/${NF(g.krg)})</span> <span class="tag">(belum di scan ${NF(belum)}/${NF(g.krg)})</span></div>` +
+  const mm = r => r.mf || cfUsedSet.has(r), kantor = g.full.filter(r => r.st === 'Punya Kantor').length, hasM = cfM().length > 0;
+  const cocok = g.full.filter(r => r.st !== 'Punya Kantor' && mm(r)).length, salah = g.full.filter(r => r.st !== 'Punya Kantor' && (hasM || r.mn) && !mm(r)).length, belum = Math.max(0, g.krg - g.all);
+  const bn = kantor ? (cfBsCount(g.day, g.eks) || Math.max(0, ...g.full.map(r => r.bn || 0))) : 0; // data BigSeller (tampil bila ada yang 'Punya Kantor')
+  return `<div class="cfgh"><div><b>${esc(g.eks)}</b> - Karung ${g.n} <span class="tag${full ? ' cfokt' : ''}">(Cocok ${NF(cocok)}/${NF(g.krg)})</span> ${kantor ? ` <span class="tag cfyl">(Punya Kantor ${NF(kantor)}/${NF(g.krg)})</span>` : ''} <span class="tag${salah ? ' ed' : ''}">(Tidak Sesuai Manifest ${NF(salah)}/${NF(g.krg)})</span> <span class="tag">(belum di scan ${NF(belum)}/${NF(g.krg)})</span>${bn ? ` <span class="tag">(Data Big Seller ${NF(bn)}/${NF(g.krg)})</span>` : ''}</div>` +
     `<div class="cfbtns"><button class="btn ghost sm" data-cfx="xls" data-k="${esc(g.k)}" type="button">Excel</button><button class="btn ghost sm" data-cfx="pdf" data-k="${esc(g.k)}" type="button">PDF</button></div></div>` +
     `<div class="tw"><table style="min-width:900px"><thead><tr><th>No</th><th>Nomor Resi Pengembalian</th><th>Nama Toko</th><th>Check Status</th><th>Check Deskripsi</th><th>Ket. Karung</th><th>Tgl Check</th><th>Waktu</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
@@ -376,6 +398,7 @@ function cfPendHtml(list) {
   return `<div class="cfgh"><div><b>Belum discan</b> · dari BigSeller <span class="tag">${NF(list.length)} resi</span></div></div><div class="tw"><table style="min-width:600px"><thead><tr><th>No</th><th>Nomor Resi</th><th>Nama Toko</th><th>No. Pesanan</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 function cfRenderGrp() {
+  cfSnap();
   const G = cfFiltered(), el = $('#cfGrp'); cfLast = G; cfUsedSet = cfM().length ? cfMatch().used : new Set();
   const bsP = cfBsPendF();
   if (!G.length && !bsP.length) { el.innerHTML = '<div class="empty">Belum ada hasil scan.</div>'; return }
@@ -423,13 +446,13 @@ $('#cfGrp').addEventListener('change', e => {
   const r = codfail.find(z => z.id === (el.dataset.cfst || el.dataset.cfds)); if (!r) return;
   if (st) r.st = st.value; else r.ds = ds.value.trim();
   commit([['codfail', 'set', r]]);
-  const tr = el.closest('tr'); if (tr && st) tr.classList.toggle('cfwarn', r.st !== 'Baik');
+  if (st) cfRenderGrp(); // warna baris dan keterangan di atas grup ikut berubah
 });
 ['#cfFD', '#cfTD', '#cfFE', '#cfQ'].forEach(id => { $(id).addEventListener('input', cfRenderGrp); $(id).addEventListener('change', cfRenderGrp) });
 $('#cfFReset').onclick = () => { ['#cfFD', '#cfTD', '#cfFE', '#cfQ'].forEach(id => $(id).value = ''); cfRenderGrp() };
 
 /* ---------- export (format tabel: No, Tgl Transaksi, Nomor Resi Pengembalian, ...) ---------- */
-const cfRowsOf = g => g.rows.map((r, i) => [i + 1, cfDt(r.ts), r.resi, cfToko(r.resi), r.st || 'Baik', r.ds || '', g.krg + 'PCS', cfDt(r.ts), cfTm(r.ts)]);
+const cfRowsOf = g => g.rows.map((r, i) => [i + 1, cfDt(r.ts), r.resi, cfTokoR(r), r.st || 'Baik', r.ds || '', g.krg + 'PCS', cfDt(r.ts), cfTm(r.ts)]);
 const cfDmy = () => { const d = dayWIB(Date.now()).split('-'); return d[2] + d[1] + d[0].slice(2) };
 const cfName = (g, ext) => 'COD GAGAL-' + (g ? g.eks.replace(/[^A-Za-z0-9]+/g, '') + '-K' + g.n + '-' : '') + (g ? g.day.slice(8) + g.day.slice(5, 7) + g.day.slice(2, 4) : cfDmy()) + '.' + ext;
 function cfSaveBlob(blob, fn) {

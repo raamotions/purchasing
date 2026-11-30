@@ -459,6 +459,7 @@ td,th,.cfgh,.tag,.hint,.msg{-webkit-touch-callout:default}
 .msg.bad{color:var(--bad);font-weight:600}
 .cfgh{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:16px 0 8px}
 .tag.cfokt{background:#d8f2e2;color:#1f7a47}
+.tag.cfyl{background:#ffe9a0;color:#7a5200}
 tr.cfok td{background:#dcf4e5}
 tr.cfbad td{background:#fde0e0}
 tr.cfplain td{background:#fff}
