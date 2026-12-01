@@ -15,7 +15,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Online - Eko</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%F0%9F%9B%8D%EF%B8%8F%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=54">
+<link rel="stylesheet" href="style.css?v=55">
 </head>
 <body>
 
@@ -312,7 +312,7 @@
   <section class="sec" id="cf">
     <div class="card">
       <h3>Manifest Ekspedisi &amp; Data BigSeller</h3>
-      <p class="hint">Pilih tanggal, tempel manifest, lalu upload Excel BigSeller (boleh banyak file). Warna: <b style="color:#b8860b">kuning</b> = belum discan, <b>putih</b> = discan tapi tidak ada di manifest (klik × untuk menyembunyikan), <b style="color:var(--ok)">hijau</b> = cocok dan masuk ke grup hasil scan.</p>
+      <p class="hint">Pilih tanggal, tempel manifest, lalu upload Excel BigSeller (boleh banyak file). Setelah <b>Proses manifest</b>, daftar manifest tampil <b style="color:#b8860b">kuning</b> sampai discan; yang cocok langsung pindah ke grup harian. Data BigSeller yang di-upload langsung masuk ke grup harian (tanggal dari kolom AL), <b style="color:var(--bad)">merah</b> bila nomor manifest-nya kosong.</p>
       <div class="cfg2">
         <div>
           <label>Tanggal manifest <span style="font-weight:400">(dari)</span></label><input type="date" id="cfMD">
@@ -345,7 +345,7 @@
     </div>
     <div class="card">
       <h3>Hasil Scan COD Gagal</h3>
-      <p class="hint">Dikelompokkan per tanggal dan karung. <b style="color:var(--ok)">Hijau</b> = cocok dengan manifest, <b>putih</b> = tidak ada di manifest. Check Status dan Deskripsi bisa diedit langsung.</p>
+      <p class="hint">Dikelompokkan per tanggal dan karung. <b style="color:var(--ok)">Hijau</b> = cocok dengan manifest, <b style="color:var(--bad)">merah</b> = ada di BigSeller tapi manifest kosong. Check Status dan Deskripsi bisa diedit langsung. Untuk edit / hapus banyak resi: <b>HP</b> tahan barisnya sampai tertandai, <b>laptop</b> klik kanan lalu pilih <b>Tandai</b>.</p>
       <div class="exf">
         <div><label>Dari tanggal</label><input type="date" id="cfFD"></div>
         <div><label>Sampai tanggal</label><input type="date" id="cfTD"></div>
@@ -353,7 +353,7 @@
         <div class="xb"><button class="btn ghost sm" id="cfFReset" type="button">Reset filter</button><button class="btn ghost sm" id="cfXls" type="button">Export Excel</button><button class="btn ghost sm" id="cfPdf" type="button">Export PDF</button></div>
       </div>
       <div class="bds"><label for="cfQ">Cari resi</label><input id="cfQ" placeholder="Cari nomor resi..." autocomplete="off" style="text-transform:uppercase"></div>
-      <div class="cfbulk" id="cfBulk" hidden><b id="cfBulkN"></b><button class="btn sm" id="cfBulkMove" type="button">Pindahkan</button><button class="btn ghost sm" id="cfBulkDel" type="button">Hapus</button><button class="btn ghost sm" id="cfBulkClr" type="button">Batal pilih</button></div>
+      <div class="cfbulk" id="cfBulk" hidden><b id="cfBulkN"></b><button class="btn sm" id="cfBulkMove" type="button">Edit / Pindahkan</button><button class="btn ghost sm" id="cfBulkDel" type="button">Hapus</button><button class="btn ghost sm" id="cfBulkClr" type="button">Batal tandai</button></div>
       <div id="cfGrp"></div>
     </div>
   </section>
@@ -720,6 +720,15 @@
   <div class="acts"><button class="btn ghost" id="cfECancel" type="button">Batal</button><button class="btn" id="cfEOk" type="button">Simpan</button></div>
 </div></div>
 
+<!-- MODAL EDIT DATA BIGSELLER (COD Gagal) -->
+<div class="modal" id="cfBsMdl" hidden><div class="box">
+  <h3>Edit Data Big Seller</h3>
+  <div id="cfBsInfo" style="margin-top:6px"></div>
+  <label>Tanggal check</label><input type="date" id="cfBsDay">
+  <div class="msg" id="cfBsEMsg"></div>
+  <div class="acts"><button class="btn ghost" id="cfBsCancel" type="button">Batal</button><button class="btn" id="cfBsOk" type="button">Simpan</button></div>
+</div></div>
+
 <!-- MODAL EDIT KARUNG (COD Gagal) -->
 <div class="modal" id="cfKgMdl" hidden><div class="box">
   <h3>Edit Karung</h3>
@@ -824,7 +833,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="products-seed.js?v=1"></script>
 <script src="script.js?v=94"></script>
-<script src="cod.js?v=16"></script>
+<script src="cod.js?v=17"></script>
 <script src="penjualan.js?v=4"></script>
 <script src="pwa.js?v=1"></script>
 <script>
