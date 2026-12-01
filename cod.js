@@ -420,7 +420,7 @@ function cfFiltered() { // kelompok dengan baris yang lolos filter
   });
   return out;
 }
-const cfTokoR = r => cfToko(r.resi) || r.tk || ''; // nama toko: dari BigSeller, atau salinan yang sudah tersimpan di data scan
+const cfTokoR = r => { const t = cfToko(r.resi) || r.tk || ''; return cfTokoOk(t) ? t : '' }; // hanya nama toko dalam daftar aturan (BS_TOKO); selain itu kosong -> tampil '-' // nama toko: dari BigSeller, atau salinan yang sudah tersimpan di data scan
 function cfBsCount(day, eks) { // jumlah data BigSeller pada hari & ekspedisi itu
   const seen = new Set(); let n = 0;
   cfBsMap().forEach(en => { if (seen.has(en)) return; seen.add(en); if (en.d === day && (!en.e || en.e === eks)) n++ });
