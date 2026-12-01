@@ -430,6 +430,30 @@
 
   <!-- BARANG GUDANG -->
   <section class="sec" id="gd">
+    <div class="cols2">
+      <div class="card">
+        <h3>Input Barang Gudang Satuan</h3>
+        <p class="hint">Isi <b>No. SKU</b> atau <b>Nama Produk</b> (tidak harus dua-duanya). Bila No. SKU diisi, nama produk dan varian otomatis mengikuti Database Produk. Varian dan Qty menyesuaikan.</p>
+        <label>No. SKU <span style="font-weight:400">(opsional bila Nama Produk diisi)</span></label>
+        <input id="gdISku" placeholder="Contoh: BKFIZR-100001" autocomplete="off">
+        <div class="hint2" id="gdIHint"></div>
+        <label>Nama Produk <span style="font-weight:400">(opsional bila No. SKU diisi)</span></label>
+        <input id="gdIName" list="brNames" placeholder="Contoh: BAK KOPLING FIZR" autocomplete="off">
+        <label>Varian <span style="font-weight:400">(opsional)</span></label>
+        <input id="gdIVar" list="brVars" placeholder="Contoh: HITAM" autocomplete="off">
+        <label>Qty</label>
+        <input type="number" id="gdIQty" min="1" inputmode="numeric" placeholder="Jumlah (pcs)">
+        <div class="foot"><div class="msg" id="gdIMsg"></div><button class="btn" id="gdISave" type="button">Simpan Produk</button></div>
+      </div>
+      <div class="card">
+        <h3>Input Barang Gudang Massal (Excel / CSV)</h3>
+        <p class="hint">Kolom: <code>SKU</code>, <code>Produk</code>, <code>Varian</code>, <code>Qty</code>. Satu baris per barang. SKU atau Produk boleh salah satu yang diisi. Qty ditambahkan ke stok gudang yang sudah ada.</p>
+        <button class="btn ghost sm" id="gdTpl" type="button">Unduh Template CSV</button>
+        <label>Pilih file</label>
+        <input type="file" id="gdImpFile" accept=".xlsx,.xls,.csv">
+        <div class="msg" id="gdImpMsg" style="margin-top:12px"></div>
+      </div>
+    </div>
     <div class="card">
       <h3>Barang Gudang</h3>
       <p class="hint">Daftar barang retur / cancel yang tersimpan di gudang. <b>Cari dulu di sini sebelum mengajukan barang</b>, supaya barang retur terpakai dan tidak menumpuk.</p>

@@ -2146,7 +2146,7 @@ const BRF = ['#brFromD', '#brFromT', '#brToD', '#brToT', '#brFCond', '#brFAdm', 
 const brCondOf = e => e.cond || 'Baik'; // data lama tanpa kondisi dianggap layak pakai
 function brFiltered() {
   const f = dtv(dtVal('#brFrom')), t = dtv(dtVal('#brTo', true), true), c = $('#brFCond').value, q = $('#brFQ').value, am = retAdmF('#brFAdm');
-  return rgoods.filter(e => e.qty > 0 && mine(e) && (f === null || e.ts >= f) && (t === null || e.ts <= t) && (!c || brCondOf(e) === c) && (!am || (e.adm || '') === am)
+  return rgoods.filter(e => e.qty > 0 && e.src !== 'gd' && mine(e) && (f === null || e.ts >= f) && (t === null || e.ts <= t) && (!c || brCondOf(e) === c) && (!am || (e.adm || '') === am)
     && (!q.trim() || tokOk(e.name + ' ' + (e.vn || '') + ' ' + String(e.ket || '').toUpperCase(), q))).sort((x, y) => y.ts - x.ts);
 }
 function renderBr() {
@@ -2156,7 +2156,7 @@ function renderBr() {
       <td>${i + 1}</td><td class="nw">${fmt(e.ts)}${tm(e.ts)}</td><td><b>${esc(e.name)}</b></td><td>${e.vn ? sw(gdColor(e.name, e.vn), e.vn) + ' ' + esc(e.vn) : '-'}</td><td>${nfm(e.qty)} pcs</td>
       <td><span class="tag ${RBAD.includes(brCondOf(e)) ? 'out' : 'in'}">${esc(brCondOf(e))}</span></td><td><div class="wrapc">${esc(e.ket || '-')}</div></td><td>${esc(e.adm || '-')}</td>
       <td class="nw"><button class="btn ghost sm" data-bredit="${e.id}" type="button">Edit</button> <button class="btn ghost sm" data-brdel="${e.id}" type="button">Hapus</button></td></tr>`).join('')}</tbody></table></div>` + (L.length > V.length ? '<div class="hint2">Menampilkan 200 terbaru dari ' + nfm(L.length) + ' data. Gunakan filter untuk mempersempit.</div>' : '')
-    : '<div class="empty">' + (rgoods.some(e => e.qty > 0) ? 'Data tidak ditemukan.' : 'Belum ada barang retur yang diinput.') + '</div>');
+    : '<div class="empty">' + (rgoods.some(e => e.qty > 0 && e.src !== 'gd') ? 'Data tidak ditemukan.' : 'Belum ada barang retur yang diinput.') + '</div>');
 }
 caps($('#brFQ')); addClear($('#brFQ'));
 BRF.forEach(x => { $(x).addEventListener('input', renderBr); $(x).addEventListener('change', renderBr) });
@@ -2195,6 +2195,70 @@ $('#gdList').addEventListener('click', e => {
   const tr = e.target.closest('tr[data-gdk]'); if (!tr) return;
   const [name, vn] = decodeURIComponent(tr.dataset.gdk).split('|'); gdCur = { name, vn }; $('#gdOutQty').value = ''; $('#gdOutNote').value = ''; msg('#gdMsg', ''); renderGdDetail(); $('#gdmdl').hidden = false;
 });
+/* ---------- INPUT BARANG GUDANG (satuan & massal): isi No. SKU atau Nama Produk ---------- */
+// Bila No. SKU ada di Database Produk, nama produk & varian mengikuti produk itu. Tanpa SKU (atau SKU tidak dikenal), nama (dan varian) yang diketik dipakai.
+// Disimpan sebagai catatan masuk di rgoods (kondisi Baik, src 'gd'): tampil di Barang Gudang, ikut stok Database Produk, tidak muncul di daftar Barang Retur.
+function gdiResolve(skuRaw, nameRaw, vnRaw) { // -> { name, vn, sku } atau { err }
+  const sku = pdSkuKey(skuRaw), name = normName(nameRaw), vn = normName(vnRaw);
+  if (!sku && !name) return { err: 'Isi No. SKU atau Nama Produk.' };
+  if (sku) {
+    const f = skuFind(sku);
+    if (f) return { name: normName(f.p.name), vn: f.v ? normName(f.v.n) : '', sku };
+    if (!name) return { err: 'No. SKU ' + sku + ' tidak ditemukan di Database Produk. Isi Nama Produk bila tetap ingin disimpan.' };
+  }
+  return { name, vn, sku: '' };
+}
+const gdiEntry = (r, q, ts, n) => ({ id: uid() + (n || 0).toString(36), ts, name: r.name, vn: r.vn, qty: q, kind: 'in', cond: 'Baik', ket: 'Input barang gudang' + (r.sku ? ' · SKU ' + r.sku : ''), note: '', src: 'gd', adm: me ? me.name : '' });
+caps($('#gdISku')); caps($('#gdIName')); caps($('#gdIVar'));
+$('#gdIName').addEventListener('input', () => brLists(normName($('#gdIName').value)));
+$('#gdISku').addEventListener('input', () => { // petunjuk produk dari SKU yang diketik
+  const f = skuFind($('#gdISku').value), el = $('#gdIHint');
+  el.textContent = f ? 'Produk: ' + f.p.name + (f.v ? ' · ' + f.v.n : '') : (pdSkuKey($('#gdISku').value) ? 'SKU belum ada di Database Produk.' : '');
+});
+$('#gdISave').onclick = () => {
+  const r = gdiResolve($('#gdISku').value, $('#gdIName').value, $('#gdIVar').value); if (r.err) return msg('#gdIMsg', r.err);
+  const q = parseInt($('#gdIQty').value, 10); if (!(q >= 1)) return msg('#gdIMsg', 'Qty minimal 1.');
+  const e = gdiEntry(r, q, Date.now()), ops = [['rgoods', 'set', e]], pr = ensureProd(r.name, r.vn); // produk / varian baru ikut masuk Database Produk
+  if (pr.changed) ops.push(['products', 'set', pr.p]);
+  rgoods.unshift(e);
+  if (!commit(ops)) { rgoods = rgoods.filter(x => x !== e); return msg('#gdIMsg', 'Penyimpanan penuh.') }
+  ['#gdISku', '#gdIName', '#gdIVar', '#gdIQty'].forEach(x => $(x).value = ''); $('#gdIHint').textContent = ''; brLists(''); renderGd();
+  msg('#gdIMsg', 'Tersimpan: ' + q + ' pcs ' + r.name + (r.vn ? ' · ' + r.vn : '') + ' masuk ke Barang Gudang.', true); $('#gdISku').focus();
+};
+$('#gdTpl').onclick = () => {
+  const csv = 'SKU,Produk,Varian,Qty\nBKFIZR-100001,,,5\n,BAK KOPLING KHARISMA,BLACK,10\nBKKHSM-100002,BAK KOPLING KHARISMA,RED,3\n';
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' })); a.download = 'template-barang-gudang.csv'; a.click();
+};
+$('#gdImpFile').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  if (!window.XLSX) return msg('#gdImpMsg', 'Library Excel gagal dimuat. Pastikan terhubung ke internet.');
+  const rd = new FileReader();
+  rd.onload = () => {
+    try {
+      const wb = XLSX.read(rd.result, { type: 'array' }), rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
+      const ts = Date.now(), ents = [], pOps = new Map(), errs = []; let n = 0, pcs = 0;
+      rows.forEach((row, i) => {
+        const k = {}; Object.keys(row).forEach(x => k[x.trim().toLowerCase()] = row[x]);
+        const sku = k.sku || k['no. sku'] || k['no sku'] || k['no.sku'] || '', name = k.produk || k['nama produk'] || k['nama barang'] || k.nama || '', vn = k.varian || k.warna || '', qr = k.qty || k.jumlah || k.stok || '';
+        if (!String(sku).trim() && !String(name).trim() && !String(vn).trim() && String(qr).trim() === '') return; // baris kosong
+        const r = gdiResolve(sku, name, vn), q = parseInt(String(qr).replace(/[^\d-]/g, ''), 10);
+        if (r.err) return errs.push('baris ' + (i + 2) + ': ' + r.err.replace(/ Isi Nama Produk bila tetap ingin disimpan\./, ''));
+        if (!(q >= 1)) return errs.push('baris ' + (i + 2) + ': Qty tidak valid');
+        const pr = ensureProd(r.name, r.vn); if (pr.changed) pOps.set(pr.p.id, pr.p);
+        ents.push(gdiEntry(r, q, ts, ++n)); pcs += q;
+      });
+      if (ents.length) {
+        const ops = ents.map(x => ['rgoods', 'set', x]).concat(Array.from(pOps.values()).map(p => ['products', 'set', p]));
+        rgoods.unshift(...ents.slice().reverse());
+        if (!commit(ops)) { const ids = new Set(ents.map(x => x.id)); rgoods = rgoods.filter(x => !ids.has(x.id)); return msg('#gdImpMsg', 'Penyimpanan penuh.') }
+        brLists(''); renderGd();
+      }
+      msg('#gdImpMsg', (ents.length ? NF(ents.length) + ' baris disimpan (' + NF(pcs) + ' pcs masuk ke Barang Gudang)' : 'Tidak ada baris yang disimpan') + (errs.length ? '; ' + NF(errs.length) + ' baris dilewati: ' + errs.slice(0, 5).join('; ') + (errs.length > 5 ? '; dst' : '') : '') + '.', !!ents.length);
+    } catch (err) { msg('#gdImpMsg', 'File tidak bisa dibaca. Gunakan format .xlsx atau .csv.') }
+    $('#gdImpFile').value = '';
+  };
+  rd.readAsArrayBuffer(f);
+};
 // edit / hapus satu barang gudang secara keseluruhan (semua catatan nama + varian itu)
 let geCur = null;
 const geEntries = c => rgoods.filter(e => e.name === c.name && (e.vn || '') === c.vn);
@@ -3337,7 +3401,7 @@ function lineChart(D) {
 }
 function tabChart(D) {
   const { R, E, lead, f, t } = D, fin = x => inR(x.ts, f, t), H = [];
-  const rets = returns.filter(fin), rgs = rgoods.filter(x => x.qty > 0 && fin(x)), stock = stockRows();
+  const rets = returns.filter(fin), rgs = rgoods.filter(x => x.qty > 0 && x.src !== 'gd' && fin(x)), stock = stockRows();
   H.push(`<div class="card hcard"><h3>Grafik</h3><p class="hint">Mengikuti Periode dan Asal Barang di atas (Stok Produk selalu seluruh waktu; Retur tidak punya asal barang).</p></div>`);
   H.push(shd('Perbandingan'));
   H.push(lineChart(D));
