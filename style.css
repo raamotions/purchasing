@@ -472,3 +472,8 @@ tr.cfwarn td{background:#fff4dd}
 .cfck{width:18px;height:18px;cursor:pointer}
 details.dy.kg{margin:8px 0}
 details.dy.kg>summary{display:block}
+/* pilih banyak tanpa kotak centang (tahan / klik kanan) */
+#cfGrp tr[data-cfrow]>td{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#cfGrp tr[data-cfrow] input{-webkit-user-select:text;user-select:text}
+#cfGrp .cfgh{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#cfGrp tr.cfsel>td{box-shadow:inset 0 0 0 999px rgba(74,123,208,.28)}
