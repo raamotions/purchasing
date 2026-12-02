@@ -514,7 +514,7 @@ function cfGrpHtml(g, nested, idx, filt) {
   const bn = cfBsCount(g.day, g.eks) || Math.max(0, ...g.full.map(r => r.bn || 0)); // jumlah data BigSeller (0 bila belum pernah diupload)
   const bm = bn ? g.full.filter(r => r.bm || cfEntry(r.resi)).length : g.full.length; // yang discan & ada di BigSeller (Punya Kantor ikut dihitung); belum ada BigSeller: semua yang discan
   const tg = (t, c) => `<span class="tag${c ? ' ' + c : ''}">${t}</span>`;
-  const head = `<div class="cfgh"><div class="cft"><b>${esc(g.eks)}</b> · Karung ${g.n} ${tg('✓ ' + NF(cocok) + '/' + NF(g.krg) + ' cocok', full ? 'cfokt' : '')}${kantor ? tg('Punya Kantor ' + NF(kantor), 'cfyl') : ''}${salah ? tg('⚠ ' + NF(salah) + ' tidak sesuai', 'ed') : ''}${belum ? tg(NF(belum) + ' belum scan') : ''}${bn ? tg('Big Seller ' + NF(bm) + '/' + NF(bn)) : ''}</div>` +
+  const head = `<div class="cfgh"><div class="cft"><b>${esc(g.eks)}</b> · Karung ${g.n} ${tg('✓ ' + NF(cocok) + '/' + NF(g.krg) + ' cocok', full ? 'cfokt' : '')}${kantor ? tg('Punya Kantor ' + NF(kantor), 'cfyl') : ''}${salah ? `<span class="tag ed cfwhy" data-cfwhy="${esc(g.k)}" tabindex="0" role="button" title="Klik untuk lihat alasan tidak sesuai">⚠ ${NF(salah)} tidak sesuai ⓘ</span>` : ''}${belum ? tg(NF(belum) + ' belum scan') : ''}${bn ? tg('Big Seller ' + NF(bm) + '/' + NF(bn)) : ''}</div>` +
     `<div class="cfbtns"><button class="btn ghost sm" data-cfx="xls" data-k="${esc(g.k)}" type="button">Excel</button><button class="btn ghost sm" data-cfx="pdf" data-k="${esc(g.k)}" type="button">PDF</button><button class="btn ghost sm" data-cfkg="${esc(g.k)}" type="button">Edit karung</button></div></div>`;
   const tbl = `<div class="tw"><table style="min-width:1060px"><thead><tr><th class="cfckc"><input type="checkbox" class="cfck" data-cfselk="${esc(g.k)}" title="Tandai semua resi di karung ini"${g.rows.length && g.rows.every(r => cfSel.has(r.id)) ? ' checked' : ''}></th><th>No.</th><th>No. Manifest</th><th>No. Resi Big Seller</th><th>Nama Toko</th><th>Check Status</th><th>Check Deskripsi</th><th>Ket. Karung</th><th>Tgl Check</th><th>Waktu</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
   if (!nested) return head + tbl;
@@ -730,3 +730,46 @@ $('#cfBsOk').onclick = () => {
   if (!cfSave(cfM(), bs)) return msg('#cfBsEMsg', 'Gagal menyimpan.');
   cfBsClose(); cfRelocate(); openState['cfd' + day] = true; renderCf(true);
 };
+
+/* ---------- info alasan "tidak sesuai" (klik / arahkan kursor ke tag ⚠ di judul karung) ---------- */
+function cfWhyList(g) { // alasan per resi yang tidak sesuai di karung ini
+  const hasM = cfM().length > 0, mm = r => r.mf || cfUsedSet.has(r);
+  const bn = cfBsCount(g.day, g.eks) || Math.max(0, ...g.full.map(r => r.bn || 0)), out = [];
+  g.full.forEach(r => {
+    if (r.st === 'Punya Kantor' || !((hasM || r.mn) && !mm(r))) return;
+    const inBs = !!(cfEntry(r.resi) || r.bm), why = [];
+    if (!hasM) why.push('Data manifest sudah tidak ada (terhapus), jadi resi tidak bisa dicocokkan');
+    else if (CF_MAN.includes(r.st)) why.push(r.mr ? 'No. Manifest yang diketik (' + r.mr + ') tidak ditemukan di data manifest' : 'Status ' + r.st + ': No. Manifest belum diisi');
+    else why.push('No. Resi ini tidak ada di data manifest');
+    if (!inBs) why.push(bn ? 'Data BigSeller tidak ada (resi tidak ditemukan di BigSeller)' : 'Data BigSeller tanggal ini belum diupload');
+    else why.push('Ada di BigSeller, tetapi manifest-nya kosong');
+    out.push({ resi: r.resi, why });
+  });
+  return out;
+}
+let cfWhyEl = null, cfWhyPin = false;
+function cfWhyHide() { if (cfWhyEl) cfWhyEl.hidden = true; cfWhyPin = false }
+function cfWhyShow(tag, pin) {
+  const g = cfLast.find(z => z.k === tag.dataset.cfwhy); if (!g) return;
+  const L = cfWhyList(g), belum = Math.max(0, g.krg - g.all), MAX = 30;
+  if (!cfWhyEl) { cfWhyEl = document.createElement('div'); cfWhyEl.id = 'cfWhy'; cfWhyEl.hidden = true; document.body.appendChild(cfWhyEl) }
+  cfWhyEl.innerHTML = '<b>Kenapa tidak sesuai?</b>' +
+    '<div class="cfwl">' + L.slice(0, MAX).map(x => '<div class="cfwi"><b>' + esc(x.resi) + '</b>' + x.why.map(w => '<div>• ' + esc(w) + '</div>').join('') + '</div>').join('') + (L.length > MAX ? '<div class="cfwi">+ ' + NF(L.length - MAX) + ' resi lainnya</div>' : '') + '</div>' +
+    (belum ? '<div class="cfwf">' + NF(belum) + ' resi lagi di karung ini belum discan (dihitung terpisah, bukan tidak sesuai).</div>' : '');
+  cfWhyEl.hidden = false; cfWhyPin = !!pin;
+  const r = tag.getBoundingClientRect(), w = cfWhyEl.offsetWidth, h = cfWhyEl.offsetHeight;
+  let x = Math.min(Math.max(8, r.left), window.innerWidth - w - 8), y = r.bottom + 6;
+  if (y + h > window.innerHeight - 8) y = Math.max(8, r.top - h - 6);
+  cfWhyEl.style.left = x + 'px'; cfWhyEl.style.top = y + 'px';
+}
+$('#cfGrp').addEventListener('click', e => { // fase capture: jangan sampai ikut membuka / menutup grup
+  const t = e.target.closest('[data-cfwhy]'); if (!t) return;
+  e.preventDefault(); e.stopPropagation();
+  if (cfWhyEl && !cfWhyEl.hidden && cfWhyPin) cfWhyHide(); else cfWhyShow(t, true);
+}, true);
+$('#cfGrp').addEventListener('keydown', e => { const t = e.target.closest && e.target.closest('[data-cfwhy]'); if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); cfWhyShow(t, true) } });
+$('#cfGrp').addEventListener('mouseover', e => { if (!window.matchMedia('(hover:hover)').matches || cfWhyPin) return; const t = e.target.closest('[data-cfwhy]'); if (t) cfWhyShow(t, false) });
+$('#cfGrp').addEventListener('mouseout', e => { if (!cfWhyPin && e.target.closest('[data-cfwhy]')) cfWhyHide() });
+document.addEventListener('click', e => { if (cfWhyEl && !cfWhyEl.hidden && !e.target.closest('[data-cfwhy],#cfWhy')) cfWhyHide() });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') cfWhyHide() });
+window.addEventListener('scroll', () => { if (!cfWhyPin) cfWhyHide() }, true);
