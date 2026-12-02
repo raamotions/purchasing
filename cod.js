@@ -372,15 +372,16 @@ function cfPinBar() {
   cfPinEl.innerHTML = `Menunggu scan <b>${esc(cfPin.r)}</b> · masuk grup ${esc(cfDay(cfPin.day) || 'hari ini')}${cfPin.eks ? ' · ' + esc(cfPin.eks) : ''}${g ? ' · Karung ' + g.n : ''} <button class="btn ghost sm" type="button" id="cfPinX">Batal</button>`;
   cfPinEl.hidden = false; $('#cfPinX').onclick = () => { cfPin = null; cfPinBar() };
 }
+function cfPinStart(p) { // p: {r, day, eks}. Hasil scan resi ini masuk ke grup harian & karung yang sama
+  const en = cfEntry(p.r);
+  cfPin = { r: p.r, keys: [p.r, en && en.resi, en && en.ret].filter(Boolean), day: p.day, eks: p.eks }; cfPinBar();
+  const cam = $('#cfCam'); cam.scrollIntoView({ block: 'center', behavior: 'smooth' }); if (!cfStream) cam.click();
+}
 function cfAsk(p) { // p: {r, day, eks, toko}
   cfAskEl.innerHTML = `<div class="cfp-box"><div class="cfp-t" style="color:#1c3550">Scan sekarang?</div><div class="cfp-d"><b>${esc(p.r)}</b>${p.toko ? '<br>' + esc(p.toko) : ''}<br>Hasil scan masuk ke grup ${esc(cfDay(p.day) || 'hari ini')}${p.eks ? ' · ' + esc(p.eks) : ''}, karung yang sama (tidak menambah karung baru).</div><div class="cfp-b"><button class="btn ghost" type="button" id="cfAskX">Batal</button><button class="btn" type="button" id="cfAskGo">Scan sekarang</button></div></div>`;
   cfAskEl.hidden = false; const close = () => { cfAskEl.hidden = true };
   $('#cfAskX').onclick = close;
-  $('#cfAskGo').onclick = () => {
-    const en = cfEntry(p.r); close();
-    cfPin = { r: p.r, keys: [p.r, en && en.resi, en && en.ret].filter(Boolean), day: p.day, eks: p.eks }; cfPinBar();
-    const cam = $('#cfCam'); cam.scrollIntoView({ block: 'center', behavior: 'smooth' }); if (!cfStream) cam.click();
-  };
+  $('#cfAskGo').onclick = () => { close(); cfPinStart(p) };
 }
 cfAskEl.addEventListener('mousedown', e => { if (e.target === cfAskEl) cfAskEl.hidden = true });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { cfAskEl.hidden = true; if (!cfPop.hidden) cfPopClose() } });
@@ -652,34 +653,56 @@ $('#cfPdf').onclick = () => cfPdf(cfAllG(), cfName(null, 'pdf'));
 /* ---------- tandai banyak sekaligus: HP = tahan baris, laptop = klik kanan > Tandai ---------- */
 let cfLP = 0, cfLPt = null, cfLPx = 0, cfLPy = 0;
 const cfLPcancel = () => { clearTimeout(cfLPt); cfLPt = null };
-$('#cfGrp').addEventListener('pointerdown', e => {
+function cfLPdown(e) {
   if (e.pointerType === 'mouse' || e.button > 0) return;
-  const tr = e.target.closest('tr[data-cfrow]'); if (!tr || e.target.closest('button,select,input,a,summary')) return;
+  const tr = e.target.closest('tr[data-cfrow],tr[data-cfpin]'); if (!tr || e.target.closest('button,select,input,a,summary')) return;
   cfLPx = e.clientX; cfLPy = e.clientY; cfLPcancel();
-  cfLPt = setTimeout(() => { cfLPt = null; cfLP = Date.now(); cfToggle(tr.dataset.cfrow); if (navigator.vibrate) navigator.vibrate(18) }, 450); // tahan ~0,5 detik
+  cfLPt = setTimeout(() => { cfLPt = null; cfLP = Date.now(); if (tr.dataset.cfrow) cfToggle(tr.dataset.cfrow); else cfPinMenu(tr, cfLPx, cfLPy, true); if (navigator.vibrate) navigator.vibrate(18) }, 450); // tahan ~0,5 detik
+}
+[$('#cfGrp'), $('#cfCmp')].forEach(el => {
+  el.addEventListener('pointerdown', cfLPdown);
+  el.addEventListener('pointermove', e => { if (cfLPt && Math.hypot(e.clientX - cfLPx, e.clientY - cfLPy) > 10) cfLPcancel() });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => el.addEventListener(ev, cfLPcancel));
+  el.addEventListener('click', e => { if (Date.now() - cfLP < 800) { e.preventDefault(); e.stopPropagation() } }, true); // jari dilepas setelah menahan: jangan dianggap ketukan
 });
-$('#cfGrp').addEventListener('pointermove', e => { if (cfLPt && Math.hypot(e.clientX - cfLPx, e.clientY - cfLPy) > 10) cfLPcancel() });
-['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => $('#cfGrp').addEventListener(ev, cfLPcancel));
-$('#cfGrp').addEventListener('click', e => { if (Date.now() - cfLP < 800) { e.preventDefault(); e.stopPropagation() } }, true); // jari dilepas setelah menahan: jangan dianggap ketukan
 const cfCtx = document.createElement('div'); cfCtx.id = 'cfCtx'; cfCtx.hidden = true; document.body.appendChild(cfCtx);
 const cfCtxClose = () => { cfCtx.hidden = true };
-$('#cfGrp').addEventListener('contextmenu', e => {
-  const tr = e.target.closest('tr[data-cfrow]'); if (!tr || e.target.closest('input,select,textarea')) return;
+let cfCtxRow = null;
+function cfCtxOpen(html, x, y, touch) {
+  cfCtx.innerHTML = html; cfCtx.hidden = false; const w = cfCtx.offsetWidth, h = cfCtx.offsetHeight;
+  cfCtx.style.left = Math.max(8, Math.min(touch ? x - w / 2 : x, innerWidth - w - 8)) + 'px'; // HP: menu muncul di bawah jari agar tidak tertutup
+  cfCtx.style.top = Math.max(8, Math.min(touch ? y + 28 : y, innerHeight - h - 8)) + 'px';
+}
+function cfRowMenu(tr, x, y) { // resi di karung: tandai banyak, edit, hapus
+  const id = tr.dataset.cfrow, on = cfSel.has(id); cfCtx.dataset.id = id; cfCtxRow = tr;
+  cfCtxOpen(`<button type="button" data-cx="tog">${on ? 'Hapus tanda' : 'Tandai'}</button><button type="button" data-cx="all">Tandai semua di karung ini</button><hr><button type="button" data-cx="edit">Edit</button><button type="button" data-cx="del">Hapus</button>`, x, y, false);
+}
+function cfPinMenu(tr, x, y, touch) { // resi merah / kuning yang belum discan: scan resi ini, edit, hapus
+  cfCtx.dataset.id = ''; cfCtxRow = tr;
+  const bs = !!tr.querySelector('[data-cfbse]'), mf = !!tr.querySelector('[data-cfmdel]');
+  cfCtxOpen('<button type="button" data-cx="pin">Scan resi ini</button>' + ((bs || mf) ? '<hr>' : '') + (bs ? '<button type="button" data-cx="bse">Edit tanggal</button><button type="button" data-cx="bsd">Hapus</button>' : '') + (mf ? '<button type="button" data-cx="mdel">Hapus dari manifest</button>' : ''), x, y, touch);
+}
+[$('#cfGrp'), $('#cfCmp')].forEach(el => el.addEventListener('contextmenu', e => {
+  const tr = e.target.closest('tr[data-cfrow],tr[data-cfpin]'); if (!tr || e.target.closest('input,select,textarea')) return;
   e.preventDefault();
-  if (Date.now() - cfLP < 1500 || e.pointerType === 'touch' || (window.matchMedia && matchMedia('(pointer:coarse)').matches)) return; // HP: tahan = tandai, tanpa menu
-  const id = tr.dataset.cfrow, on = cfSel.has(id); cfCtx.dataset.id = id;
-  cfCtx.innerHTML = `<button type="button" data-cx="tog">${on ? 'Hapus tanda' : 'Tandai'}</button><button type="button" data-cx="all">Tandai semua di karung ini</button><hr><button type="button" data-cx="edit">Edit</button><button type="button" data-cx="del">Hapus</button>`;
-  cfCtx.hidden = false; const w = cfCtx.offsetWidth, h = cfCtx.offsetHeight;
-  cfCtx.style.left = Math.max(8, Math.min(e.clientX, innerWidth - w - 8)) + 'px'; cfCtx.style.top = Math.max(8, Math.min(e.clientY, innerHeight - h - 8)) + 'px';
-});
+  if (Date.now() - cfLP < 1500 || e.pointerType === 'touch' || (window.matchMedia && matchMedia('(pointer:coarse)').matches)) return; // HP: tahan = tandai / menu, menu bawaan browser dimatikan
+  if (tr.dataset.cfrow) cfRowMenu(tr, e.clientX, e.clientY); else cfPinMenu(tr, e.clientX, e.clientY, false);
+}));
 cfCtx.addEventListener('click', e => {
   const b = e.target.closest('[data-cx]'); if (!b) return;
+  if (['pin', 'bse', 'bsd', 'mdel'].includes(b.dataset.cx)) { // menu resi merah / kuning
+    const tr = cfCtxRow; cfCtxClose(); if (!tr || !tr.isConnected) return;
+    if (b.dataset.cx === 'pin') cfPinStart({ r: tr.dataset.cfpin, day: tr.dataset.d || '', eks: tr.dataset.e || '' });
+    else { const bt = tr.querySelector({ bse: '[data-cfbse]', bsd: '[data-cfbsd]', mdel: '[data-cfmdel]' }[b.dataset.cx]); if (bt) bt.click() }
+    return;
+  }
   const id = cfCtx.dataset.id, q = '[data-cfrow="' + id.replace(/["\\]/g, '\\$&') + '"]'; cfCtxClose();
   if (b.dataset.cx === 'tog') cfToggle(id);
   else if (b.dataset.cx === 'all') { const tr = document.querySelector('#cfGrp tr' + q); if (tr) tr.closest('table').querySelectorAll('tr[data-cfrow]').forEach(t => cfSel.add(t.dataset.cfrow)); cfBulkBar() }
   else { const tr = document.querySelector('#cfGrp tr' + q), btn = tr && tr.querySelector(b.dataset.cx === 'edit' ? '[data-cfedit]' : '[data-cfdel]'); if (btn) btn.click() }
 });
 document.addEventListener('mousedown', e => { if (!cfCtx.hidden && !cfCtx.contains(e.target)) cfCtxClose() });
+document.addEventListener('touchstart', e => { if (!cfCtx.hidden && !cfCtx.contains(e.target)) cfCtxClose() }, { passive: true });
 document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (!cfCtx.hidden) return cfCtxClose(); if (cfSel.size && $('#cf').classList.contains('on')) { cfSel.clear(); cfBulkBar() } });
 window.addEventListener('scroll', cfCtxClose, true); window.addEventListener('resize', cfCtxClose);
 
