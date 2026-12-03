@@ -48,7 +48,8 @@ const BS_TOKO_SET = new Set(BS_TOKO.map(cfNorm));
 const cfTokoOk = t => BS_TOKO_SET.has(cfNorm(t));
 const BS_AE_COL = 30, BS_X_COL = 23; // AE = Nomor Resi Pesanan Pengembalian, X = Jasa Kirim
 const cfSpxAe = v => { const t = String(v == null ? '' : v).trim().toUpperCase(); return t === '' || t.startsWith('SPXID') };
-const cfJntReg = v => { const n = cfNorm(v); return n === 'jntreguler' || n === 'jtreguler' };
+const cfJntExp = v => cfNorm(v) === 'jtexpress'; // kolom X = J&T Express
+const cfJntCargo = v => cfNorm(v) === 'jtcargo'; // kolom X = J&T Cargo
 const BS_DATE_COL = 37; // kolom AL (Waktu Sampai Gudang) = acuan tanggal data BigSeller
 const CF_BLN = { jan: 1, feb: 2, mar: 3, apr: 4, mei: 5, may: 5, jun: 6, jul: 7, agu: 8, agt: 8, aug: 8, sep: 9, okt: 10, oct: 10, nov: 11, des: 12, dec: 12 };
 const cfP2 = n => (n < 10 ? '0' : '') + n;
@@ -140,12 +141,14 @@ async function cfReadBs(files) {
         for (let i = hi + 1; i < a.length; i++) {
           const r = a[i], g = k => k >= 0 ? r[k] : '';
           const resi = scResi(g(ix.resi)), ret = scResi(g(ix.ret)), toko = String(g(ix.toko) || '').trim(), pes = String(g(ix.pes) || '').trim();
-          if (!resi && !ret) continue;
+          const jc = eksSel === 'J&T' || eksSel === 'CARGO'; // J&T & Cargo: yang dicocokkan dengan manifest hanya kolom Z (Nomor Resi); kolom AE tidak dipakai
+          if (jc ? !resi : (!resi && !ret)) continue;
           if (!cfTokoOk(toko)) { skip++; const nm = toko || '(kosong)'; skipN[nm] = (skipN[nm] || 0) + 1; continue } // bukan toko yang diambil
           if (eksSel === 'SPX' && !cfSpxAe(r[BS_AE_COL])) { skipE++; continue } // SPX: kolom AE kosong atau berawalan SPXID (ID / CM tidak ikut)
-          if (eksSel === 'J&T' && !cfJntReg(r[BS_X_COL])) { skipE++; continue } // J&T: hanya yang kolom X = JNT Reguler
+          if (eksSel === 'J&T' && !cfJntExp(r[BS_X_COL])) { skipE++; continue } // J&T: hanya yang kolom X = J&T Express
+          if (eksSel === 'CARGO' && !(cfJntCargo(r[BS_X_COL]) && resi.startsWith('570'))) { skipE++; continue } // Cargo: kolom X = J&T Cargo dan nomor di kolom Z berawalan 570
           const dt = cfParseDt(r[BS_DATE_COL]); if (!dt) nod++; perD.push({ d: dt });
-          read++; const key = ret || resi || pes, s = [toko, pes, resi, ret, dt, eksSel].join('\t');
+          read++; const rt = jc ? '' : ret, key = rt || resi || pes, s = [toko, pes, resi, rt, dt, eksSel].join('\t');
           if (map.has(key)) { if (map.get(key) !== s) upd++ } else add++;
           map.set(key, s);
         }
@@ -154,7 +157,7 @@ async function cfReadBs(files) {
     }
   } catch (e) { console.error(e); return msg('#cfBMsg', 'File tidak bisa dibaca. Pastikan file Excel dari BigSeller.') }
   const skipTxt = skip ? ' Dilewati ' + NF(skip) + ' baris dari toko lain: ' + Object.keys(skipN).sort((a, b) => skipN[b] - skipN[a]).slice(0, 8).map(k => k + ' (' + skipN[k] + ')').join(', ') + (Object.keys(skipN).length > 8 ? ', dst' : '') + '.' : '';
-  const eksTxt = eksSel === 'SPX' ? ' Filter SPX (kolom AE kosong atau SPXID): ' + NF(skipE) + ' baris dilewati.' : eksSel === 'J&T' ? ' Filter J&T (kolom X harus JNT Reguler): ' + NF(skipE) + ' baris dilewati.' : '';
+  const eksTxt = eksSel === 'SPX' ? ' Filter SPX (kolom AE kosong atau SPXID): ' + NF(skipE) + ' baris dilewati.' : eksSel === 'J&T' ? ' Filter J&T (kolom X = J&T Express, dicocokkan lewat kolom Z): ' + NF(skipE) + ' baris dilewati.' : eksSel === 'CARGO' ? ' Filter Cargo (kolom X = J&T Cargo dan kolom Z berawalan 570): ' + NF(skipE) + ' baris dilewati.' : '';
   if (!read && (skip || skipE)) return msg('#cfBMsg', 'Tidak ada baris yang lolos penyaringan.' + skipTxt + eksTxt);
   if (!read) return msg('#cfBMsg', 'Kolom "Nomor Resi" / "Nomor Resi Pesanan Pengembalian" tidak ditemukan' + (bad.length ? ' di: ' + bad.join(', ') : '') + '.');
   const keep = Array.from(map.values()).filter(s => cfTokoOk(s.split('\t')[0])), purged = map.size - keep.length; // data lama dari toko lain ikut dibuang
