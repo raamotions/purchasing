@@ -215,14 +215,15 @@ function cfRenderCmp() {
   const extra = codfail.filter(s => !used.has(s) && (!fe || s.eks === fe) && !s.dm && inR(s.day || dayWIB(s.ts)));
   const tr = (cls, i, man, md, scn, en, st, del, d0) => `<tr class="${cls}"><td>${i}</td><td>${man ? '<b>' + esc(man) + '</b>' : '-'}</td><td class="nw">${esc(d0 && md && d0 !== md ? cfDay(d0).slice(0, 5) + ' - ' + cfDay(md) : (cfDay(md) || '-'))}</td><td>${scn ? '<b>' + esc(scn) + '</b>' : '-'}</td><td>${esc((en && en.toko) || '-')}</td><td>${esc((en && en.pes) || '-')}</td><td class="nw">${esc((en && cfDay(en.d)) || '-')}</td><td class="nw">${st}</td><td>${del || ''}</td></tr>`;
   const delB = m => `<button class="btn ghost sm" data-cfmdel="${esc(m)}" title="Hapus dari manifest">×</button>`;
-  const sec = {}, put = (eks, kind, fn) => { const k = eks || 'Tanpa ekspedisi'; (sec[k] = sec[k] || { w: [], x: [] })[kind].push(fn) };
-  pend.forEach(x => put(x.m.e || (x.en && x.en.e) || '', 'w', i => tr('cfwait', i, x.m.r, x.md, '', x.en, 'Belum discan', delB(x.m.r), x.m.d0).replace('<tr class="cfwait">', `<tr class="cfwait cfpinr" data-cfpin="${esc(x.m.r)}" data-d="${esc(x.md || (x.en && x.en.d) || '')}" data-e="${esc(x.m.e || (x.en && x.en.e) || '')}" title="Klik untuk scan sekarang">`))); // belum discan: tetap di atas sampai cocok
+  const sec = {}, put = (eks, kind, fn, md) => { const k = eks || 'Tanpa ekspedisi'; (sec[k] = sec[k] || { w: [], x: [] })[kind].push(kind === 'w' ? { fn, md: md || '' } : fn) };
+  pend.forEach(x => put(x.m.e || (x.en && x.en.e) || '', 'w', i => tr('cfwait', i, x.m.r, x.md, '', x.en, 'Belum discan', delB(x.m.r), x.m.d0).replace('<tr class="cfwait">', `<tr class="cfwait cfpinr" data-cfpin="${esc(x.m.r)}" data-d="${esc(x.md || (x.en && x.en.d) || '')}" data-e="${esc(x.m.e || (x.en && x.en.e) || '')}" title="Klik untuk scan sekarang">`), x.md || (x.en && x.en.d) || '')); // belum discan: tetap di atas sampai cocok
   extra.forEach(s => put(s.eks || '', 'x', i => tr('cfplain', i, '', '', s.resi, cfEntry(s.resi), 'Tidak ada di manifest', `<button class="btn ghost sm" data-cfxdis="${esc(s.id)}" title="Hilangkan dari daftar ini (data scan tetap ada di grup)">×</button>`))); // tidak sesuai: tetap masuk grup, juga tetap di atas sampai di-x
   // yang sudah cocok otomatis keluar dari daftar ini dan hanya tampil di grup hasil scan
   const eo = k => { const i = CF_EKS.indexOf(k); return i < 0 ? 99 : i };
   const body = Object.keys(sec).sort((a, b) => eo(a) - eo(b) || a.localeCompare(b)).map(k => { // satu bagian per ekspedisi, masing-masing bisa di-minimize
-    let i = 0; const S = sec[k], rows = S.w.concat(S.x).map(f => f(++i)).join(''), key = 'cfm' + k, open = key in openState ? openState[key] : true;
-    return `<details class="dy kg" data-k="${esc(key)}"${open ? ' open' : ''}><summary><div class="cfgh"><div class="cft"><b>${esc(k)}</b>${S.w.length ? ` <span class="tag cfyl">${NF(S.w.length)} belum discan</span>` : ''}${S.x.length ? ` <span class="tag">${NF(S.x.length)} tidak ada di manifest</span>` : ''}</div></div></summary><div class="tw"><table style="min-width:900px"><thead><tr><th>No</th><th>Manifest</th><th>Tgl Manifest</th><th>Data Scan</th><th>Nama Toko</th><th>No. Pesanan</th><th>Tgl BigSeller</th><th>Status</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></details>`;
+    let i = 0, lastD = null; const S = sec[k], dn = {}; S.w.forEach(w => dn[w.md] = (dn[w.md] || 0) + 1);
+    const rows = S.w.map(w => { let h = ''; if (w.md !== lastD) { lastD = w.md; h = `<tr><td colspan="9" style="background:#e6f1fc;font-weight:700">Manifest tanggal ${esc(cfDay(w.md) || '-')} · ${NF(dn[w.md])} resi belum discan</td></tr>` } return h + w.fn(++i) }).join('') + S.x.map(f => f(++i)).join(''), key = 'cfm' + k, open = key in openState ? openState[key] : true;
+    return `<details class="dy kg" data-k="${esc(key)}"${open ? ' open' : ''}><summary><div class="cfgh"><div class="cft"><b>${esc(k)}</b>${S.w.length ? ` <span class="tag cfyl">${NF(S.w.length)} belum discan</span> <span class="tag">${esc(cfCount(S.w, w => w.md))}</span>` : ''}${S.x.length ? ` <span class="tag">${NF(S.x.length)} tidak ada di manifest</span>` : ''}</div></div></summary><div class="tw"><table style="min-width:900px"><thead><tr><th>No</th><th>Manifest</th><th>Tgl Manifest</th><th>Data Scan</th><th>Nama Toko</th><th>No. Pesanan</th><th>Tgl BigSeller</th><th>Status</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></details>`;
   }).join('');
   el.innerHTML = body || (okr.length ? '<div class="empty">Semua data yang discan sudah cocok dan masuk ke grup hasil scan.</div>' : '<div class="empty">Tidak ada data pada filter ini.</div>');
 }
@@ -512,9 +513,10 @@ const cfRowCls = r => r.st === 'Punya Kantor' ? 'cfwait' : (!cfMatched(r) && (cf
 const cfManOf = r => r.mr || cfMof.get(r) || (cfMatched(r) ? r.resi : ''); // No. Manifest
 const cfBsOf = r => { const en = cfEntry(r.resi); return en ? (en.ret || en.resi) : (r.bsr || '') }; // No. Resi Big Seller
 const cfBsKey = en => en.ret || en.resi || en.pes;
-function cfGrpHtml(g, nested, idx, filt) {
+function cfGrpHtml(g, nested, idx, filt, pend) {
+  pend = pend || []; // data BigSeller sesuai aturan tapi tidak ada di manifest: merah, paling atas karung
   const full = g.krg > 0 && g.all >= g.krg;
-  const rows = g.rows.map(r => `<tr data-cfrow="${esc(r.id)}" class="${(cfRowCls(r) + (cfSel.has(r.id) ? ' cfsl' : '')).trim()}"><td class="cfckc"><input type="checkbox" class="cfck" data-cfsel="${esc(r.id)}"${cfSel.has(r.id) ? ' checked' : ''}></td><td class="cfno">${g.pos[r.id]}</td>${CF_MAN.includes(r.st) ? `<td><input data-cfmn="${esc(r.id)}" value="${esc(cfManOf(r))}" placeholder="Ketik No. Manifest" autocomplete="off" autocapitalize="characters" style="min-width:170px;text-transform:uppercase"></td>` : `<td>${cfManOf(r) ? '<b>' + esc(cfManOf(r)) + '</b>' : '-'}</td>`}<td>${cfBsOf(r) ? '<b>' + esc(cfBsOf(r)) + '</b>' : '-'}</td><td>${esc(cfTokoR(r) || '-')}</td>` +
+  const rows = cfBsRows(pend) + g.rows.map(r => `<tr data-cfrow="${esc(r.id)}" class="${(cfRowCls(r) + (cfSel.has(r.id) ? ' cfsl' : '')).trim()}"><td class="cfckc"><input type="checkbox" class="cfck" data-cfsel="${esc(r.id)}"${cfSel.has(r.id) ? ' checked' : ''}></td><td class="cfno">${g.pos[r.id]}</td>${CF_MAN.includes(r.st) ? `<td><input data-cfmn="${esc(r.id)}" value="${esc(cfManOf(r))}" placeholder="Ketik No. Manifest" autocomplete="off" autocapitalize="characters" style="min-width:170px;text-transform:uppercase"></td>` : `<td>${cfManOf(r) ? '<b>' + esc(cfManOf(r)) + '</b>' : '-'}</td>`}<td>${cfBsOf(r) ? '<b>' + esc(cfBsOf(r)) + '</b>' : '-'}</td><td>${esc(cfTokoR(r) || '-')}</td>` +
     `<td><select data-cfst="${esc(r.id)}">${(CF_ST.includes(r.st || 'Baik') ? CF_ST : CF_ST.concat([r.st])).map(s => `<option${s === (r.st || 'Baik') ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select></td>` +
     `<td><input data-cfds="${esc(r.id)}" value="${esc(r.ds || '')}" placeholder="Deskripsi" autocomplete="off"></td>` +
     `<td class="nw">${g.krg}PCS</td><td class="nw">${cfDt(r.ts)}</td><td class="nw">${cfTm(r.ts)}</td><td class="nw"><button class="btn ghost sm" data-cfedit="${esc(r.id)}">Edit</button> <button class="btn ghost sm" data-cfdel="${esc(r.id)}">Hapus</button></td></tr>`).join('');
@@ -523,11 +525,11 @@ function cfGrpHtml(g, nested, idx, filt) {
   const bn = cfBsCount(g.day, g.eks) || Math.max(0, ...g.full.map(r => r.bn || 0)); // jumlah data BigSeller (0 bila belum pernah diupload)
   const bm = bn ? g.full.filter(r => r.bm || cfEntry(r.resi)).length : g.full.length; // yang discan & ada di BigSeller (Punya Kantor ikut dihitung); belum ada BigSeller: semua yang discan
   const tg = (t, c) => `<span class="tag${c ? ' ' + c : ''}">${t}</span>`;
-  const head = `<div class="cfgh"><div class="cft"><b>${esc(g.eks)}</b> · Karung ${g.n} ${tg('✓ ' + NF(cocok) + '/' + NF(g.krg) + ' cocok', full ? 'cfokt' : '')}${kantor ? tg('Punya Kantor ' + NF(kantor), 'cfyl') : ''}${salah ? `<span class="tag ed cfwhy" data-cfwhy="${esc(g.k)}" tabindex="0" role="button" title="Klik untuk lihat alasan tidak sesuai">⚠ ${NF(salah)} tidak sesuai ⓘ</span>` : ''}${belum ? tg(NF(belum) + ' belum scan') : ''}${bn ? tg('Big Seller ' + NF(bm) + '/' + NF(bn)) : ''}</div>` +
+  const head = `<div class="cfgh"><div class="cft"><b>${esc(g.eks)}</b> · Karung ${g.n} ${tg('✓ ' + NF(cocok) + '/' + NF(g.krg) + ' cocok', full ? 'cfokt' : '')}${kantor ? tg('Punya Kantor ' + NF(kantor), 'cfyl') : ''}${salah ? `<span class="tag ed cfwhy" data-cfwhy="${esc(g.k)}" tabindex="0" role="button" title="Klik untuk lihat alasan tidak sesuai">⚠ ${NF(salah)} tidak sesuai ⓘ</span>` : ''}${belum ? tg(NF(belum) + ' belum scan') : ''}${bn ? tg('Big Seller ' + NF(bm) + '/' + NF(bn)) : ''}${pend.length ? tg(NF(pend.length) + ' Big Seller tanpa manifest', 'ed') : ''}</div>` +
     `<div class="cfbtns"><button class="btn ghost sm" data-cfx="xls" data-k="${esc(g.k)}" type="button">Excel</button><button class="btn ghost sm" data-cfx="pdf" data-k="${esc(g.k)}" type="button">PDF</button><button class="btn ghost sm" data-cfkg="${esc(g.k)}" type="button">Edit karung</button></div></div>`;
-  const tbl = `<div class="tw"><table style="min-width:1060px"><thead><tr><th class="cfckc"><input type="checkbox" class="cfck" data-cfselk="${esc(g.k)}" title="Tandai semua resi di karung ini"${g.rows.length && g.rows.every(r => cfSel.has(r.id)) ? ' checked' : ''}></th><th>No.</th><th>No. Manifest</th><th>No. Resi Big Seller</th><th>Nama Toko</th><th>Check Status</th><th>Check Deskripsi</th><th>Ket. Karung</th><th>Tgl Check</th><th>Waktu</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  const tbl = `<div class="tw"><table style="min-width:1060px"><thead><tr><th class="cfckc"><input type="checkbox" class="cfck" data-cfselk="${esc(g.k)}" title="Tandai semua resi di karung ini"${g.rows.length && g.rows.every(r => cfSel.has(r.id)) ? ' checked' : ''}></th>${CF_TH}</tr></thead><tbody>${rows}</tbody></table></div>`;
   if (!nested) return head + tbl;
-  const kk = 'cfk' + g.k, open = kk in openState ? openState[kk] : (filt || idx === 0 || !full); // lebih dari 1 karung dalam sehari: tiap karung jadi sub-grup
+  const kk = 'cfk' + g.k, open = kk in openState ? openState[kk] : (filt || idx === 0 || !full || pend.length > 0); // lebih dari 1 karung dalam sehari: tiap karung jadi sub-grup
   return `<details class="dy kg" data-k="${esc(kk)}"${open ? ' open' : ''}><summary>${head}</summary>${tbl}</details>`;
 }
 const cfBsDay = s => s.split('\t')[4] || dayWIB(Date.now()); // data BigSeller tanpa tanggal dihitung sebagai hari ini
@@ -536,9 +538,13 @@ function cfBsPendF() { // data BigSeller belum discan, mengikuti filter hasil sc
   const f = $('#cfFD').value, t = $('#cfTD').value, fe = $('#cfFE').value, toks = $('#cfQ').value.trim().toUpperCase().split(/[\s,;]+/).filter(Boolean), today = dayWIB(Date.now());
   return cfBsPending().map(en => ({ en, d: en.d || today })).filter(x => (!f || x.d >= f) && (!t || x.d <= t) && (!fe || !x.en.e || x.en.e === fe) && (!toks.length || toks.some(k => (x.en.resi + ' ' + x.en.ret).toUpperCase().includes(k))));
 }
-function cfPendHtml(list) { // data BigSeller yang tidak ada di manifest (belum discan): langsung di grup harian sesuai tanggal check, merah
-  const rows = list.map((x, i) => { const k = esc(cfBsKey(x.en)); return `<tr class="cfbad cfpinr" data-cfpin="${esc(x.en.ret || x.en.resi)}" data-d="${esc(x.d)}" data-e="${esc(x.en.e || '')}" title="Klik untuk scan sekarang"><td>${i + 1}</td><td>-</td><td><b>${esc(x.en.ret || x.en.resi)}</b></td><td>${esc(x.en.toko || '-')}</td><td class="nw">Belum discan</td><td>-</td><td>-</td><td class="nw">${esc(cfDay(x.d))}</td><td>-</td><td class="nw"><button class="btn ghost sm" data-cfbse="${k}" type="button">Edit</button> <button class="btn ghost sm" data-cfbsd="${k}" type="button">Hapus</button></td></tr>` }).join('');
-  return `<div class="cfgh"><div><b>Big Seller</b> · tidak ada di manifest <span class="tag ed">${NF(list.length)} resi</span></div></div><div class="tw"><table style="min-width:1060px"><thead><tr><th>No.</th><th>No. Manifest</th><th>No. Resi Big Seller</th><th>Nama Toko</th><th>Check Status</th><th>Check Deskripsi</th><th>Ket. Karung</th><th>Tgl Check</th><th>Waktu</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+const CF_TH = '<th>No.</th><th>No. Manifest</th><th>No. Resi Big Seller</th><th>Nama Toko</th><th>Check Status</th><th>Check Deskripsi</th><th>Ket. Karung</th><th>Tgl Check</th><th>Waktu</th><th></th>';
+function cfBsRows(list) { // data BigSeller (sesuai aturan ekspedisi) yang tidak ada di manifest dan belum discan: merah
+  return list.map((x, i) => { const k = esc(cfBsKey(x.en)); return `<tr class="cfbad cfpinr" data-cfpin="${esc(x.en.ret || x.en.resi)}" data-d="${esc(x.d)}" data-e="${esc(x.en.e || '')}" title="Klik untuk scan sekarang"><td class="cfckc"></td><td>B${i + 1}</td><td>-</td><td><b>${esc(x.en.ret || x.en.resi)}</b></td><td>${esc(x.en.toko || '-')}</td><td class="nw">Belum discan</td><td>-</td><td>-</td><td class="nw">${esc(cfDay(x.d))}</td><td>-</td><td class="nw"><button class="btn ghost sm" data-cfbse="${k}" type="button">Edit</button> <button class="btn ghost sm" data-cfbsd="${k}" type="button">Hapus</button></td></tr>` }).join('');
+}
+function cfBsKgHtml(d, e, pd) { // lebih dari satu karung (atau belum ada karung): karung tersendiri untuk data BigSeller yang tidak ada di manifest
+  const key = 'cfb' + d + '|' + e, open = key in openState ? openState[key] : true;
+  return `<details class="dy kg" data-k="${esc(key)}"${open ? ' open' : ''}><summary><div class="cfgh"><div class="cft"><b>${esc(e)}</b> · Data Big Seller yang tidak ada di Manifest <span class="tag ed">${NF(pd.length)} resi</span></div></div></summary><div class="tw"><table style="min-width:1060px"><thead><tr><th class="cfckc"></th>${CF_TH}</tr></thead><tbody>${cfBsRows(pd)}</tbody></table></div></details>`;
 }
 function cfDayBody(d, gs, pend, filt) { // isi satu hari: dipisah per ekspedisi
   const eg = {}, slot = e => eg[e] = eg[e] || { gs: [], pd: [] };
@@ -547,11 +553,12 @@ function cfDayBody(d, gs, pend, filt) { // isi satu hari: dipisah per ekspedisi
   return Object.keys(eg).sort((a, b) => eo(a) - eo(b) || a.localeCompare(b)).map(e => cfEksHtml(d, e, eg[e], filt)).join('');
 }
 function cfEksHtml(d, e, B, filt) { // satu ekspedisi di dalam satu hari
-  const ks = B.gs.sort((a, b) => b.t1 - a.t1);
-  if (ks.length === 1 && !B.pd.length) return cfGrpHtml(ks[0], true, 0, filt); // satu karung saja: karung itu sendiri yang bisa di-minimize
+  const ks = B.gs.sort((a, b) => b.t1 - a.t1), pd = B.pd;
+  if (ks.length === 1) return cfGrpHtml(ks[0], true, 0, filt, pd); // satu karung: data BigSeller tanpa manifest langsung di paling atas karung itu (merah)
+  if (!ks.length) return pd.length ? cfBsKgHtml(d, e, pd) : '';
   const n = ks.reduce((s, g) => s + g.rows.length, 0), key = 'cfe' + d + '|' + e, open = key in openState ? openState[key] : true;
-  const inner = (B.pd.length ? cfPendHtml(B.pd) : '') + ks.map((g, i) => cfGrpHtml(g, true, i, filt)).join('');
-  return `<details class="dy kg ek" data-k="${esc(key)}"${open ? ' open' : ''}><summary><div class="cfgh"><div class="cft"><b>${esc(e)}</b>${ks.length ? ` <span class="tag">${NF(ks.length)} karung</span> <span class="tag">${NF(n)} data</span>` : ''}${B.pd.length ? ` <span class="tag ed">${NF(B.pd.length)} BigSeller tanpa manifest</span>` : ''}</div></div></summary>${inner}</details>`;
+  const inner = ks.map((g, i) => cfGrpHtml(g, true, i, filt)).join('') + (pd.length ? cfBsKgHtml(d, e, pd) : ''); // lebih dari satu karung: karung baru khusus data BigSeller tanpa manifest
+  return `<details class="dy kg ek" data-k="${esc(key)}"${open ? ' open' : ''}><summary><div class="cfgh"><div class="cft"><b>${esc(e)}</b> <span class="tag">${NF(ks.length)} karung</span> <span class="tag">${NF(n)} data</span>${pd.length ? ` <span class="tag ed">${NF(pd.length)} BigSeller tanpa manifest</span>` : ''}</div></div></summary>${inner}</details>`;
 }
 function cfRenderGrp() {
   cfSnap();
