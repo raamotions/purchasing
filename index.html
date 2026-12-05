@@ -15,7 +15,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Online - Eko</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%F0%9F%9B%8D%EF%B8%8F%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=60">
+<link rel="stylesheet" href="style.css?v=61">
 </head>
 <body>
 
@@ -29,15 +29,12 @@
       <button class="on" data-t="pg">Pengajuan</button>
       <button data-t="in">Input</button>
       <button data-t="pu">Purchase</button>
-      <button data-t="dl">Download</button>
-      <button data-t="rw">Riwayat</button>
       <div class="ng" id="ngPacking" data-p="scn,sc,dj"><button type="button" aria-haspopup="true">Packing ▾</button><div class="sub"><button data-t="scn">Scan</button><button data-t="sc">Data Scanner</button><button data-t="dj">Data Penjualan</button></div></div>
       <div class="ng" id="ngRetur" data-p="rt,bd,br,cf"><button type="button" aria-haspopup="true">Retur ▾</button><div class="sub"><button data-t="rt">Input Retur</button><button data-t="bd">Laporan Retur</button><button data-t="br">Barang Retur</button><button data-t="cf">COD Gagal</button></div></div>
-      <button data-t="chat">Chat <span class="bdg" id="chBdg" hidden></span></button>
-      <button data-t="pf">Profil <span class="bdg" id="pfBdg" hidden></span></button>
       <div class="ng" id="ngProduk" data-p="pr,gd"><button type="button" aria-haspopup="true">Produk ▾</button><div class="sub"><button data-t="pr">Database Produk</button><button data-t="gd">Barang Gudang</button></div></div>
+      <button data-t="hs">History</button>
     </nav>
-    <button id="burger" aria-label="Menu" hidden>☰<span class="bdg" id="bgBdg" hidden></span></button>
+    <button id="burger" aria-label="Menu" hidden>☰</button>
   </div>
     <div class="ph">
       <div><h2 id="pt">Pengajuan</h2><p id="ps">Ajukan barang yang dibutuhkan</p></div>
@@ -499,11 +496,30 @@
       <div id="pInpList"></div>
     </div>
   </section>
-  <!-- PROFIL -->
-  <section class="sec" id="pf"></section>
+  <!-- HISTORY (gabungan Download + Riwayat) -->
+  <section class="sec" id="hs">
+    <div class="card">
+      <h3>History</h3>
+      <p class="hint">Semua jejak aktivitas dalam satu daftar: setiap <b>Export Excel / PDF</b> (Download) beserta isi datanya, dan setiap data Pengajuan, Purchase, Retur, Upload Stok, serta Barang Gudang yang <b>diedit atau dihapus</b>. Data yang diedit / dihapus bisa <b>Dipulihkan</b>, atau riwayatnya dihapus permanen; keduanya wajib memakai kode 6 digit. Hari ini tampil di atas; hari sebelumnya otomatis masuk per tahun, bulan, dan tanggal. Tombol Export di bawah mengunduh file-file Download sesuai filter.</p>
+      <div class="exf">
+        <div><label>Dari tanggal &amp; jam</label><div class="dt"><input type="date" id="hsFromD"><input class="tm24" id="hsFromT" placeholder="HH:MM" inputmode="numeric" maxlength="5" autocomplete="off" title="Format 24 jam, mis. 14:30"></div></div>
+        <div><label>Sampai tanggal &amp; jam</label><div class="dt"><input type="date" id="hsToD"><input class="tm24" id="hsToT" placeholder="HH:MM" inputmode="numeric" maxlength="5" autocomplete="off" title="Format 24 jam, mis. 14:30"></div></div>
+        <div><label>Menu</label><select id="hsMenu"><option value="">Semua</option><option value="PENGAJUAN">Pengajuan</option><option value="PURCHASE">Purchase</option><option value="DOWNLOAD">Download</option><option value="RETUR">Retur</option><option value="UPLOAD STOK">Upload Stok</option><option value="BARANG GUDANG">Barang Gudang</option></select></div>
+        <div><label>Aksi</label><select id="hsAct"><option value="">Semua</option><option value="download">Download</option><option value="edit">Diedit</option><option value="hapus">Dihapus</option></select></div>
+        <div><label>Pengajuan</label><select id="hsTh" data-th="Semua"></select></div>
+        <div><label>Asal Barang (Download)</label><select id="hsSrc" data-src="Semua"></select></div>
+        <div class="ownadm" hidden><label>Nama Admin</label><select id="hsAdm" data-adm="Semua"></select></div>
+        <div><label>Format (Download)</label><select id="hsFmt"><option value="">Semua</option><option value="Excel">Excel</option><option value="PDF">PDF</option></select></div>
+        <div><label>Status</label><select id="hsSt"><option value="">Semua</option><option value="aktif">Belum dipulihkan</option><option value="pulih">Sudah dipulihkan</option></select></div>
+        <div><label>Cari</label><input id="hsQ" placeholder="Produk / file / perubahan" autocomplete="off"></div>
+        <div class="xb"><button class="btn ghost sm" id="hsReset" type="button">Reset filter</button><button class="btn ghost sm" id="hsXls" type="button">Export Excel</button><button class="btn ghost sm" id="hsPdf" type="button">Export PDF</button></div>
+      </div>
+      <div id="hsGrp"></div>
+    </div>
+  </section>
 
-  <!-- CHAT -->
-  <section class="sec" id="chat"></section>
+  <!-- PROFIL (dibuka dari nama akun di pojok kanan atas) -->
+  <section class="sec" id="pf"></section>
 </main>
 
 <button type="button" id="toTop" class="totop" aria-label="Ke atas" title="Ke atas" hidden>↑</button>
@@ -839,10 +855,11 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="products-seed.js?v=1"></script>
-<script src="script.js?v=95"></script>
+<script src="script.js?v=96"></script>
 <script src="cod.js?v=27"></script>
 <script src="penjualan.js?v=4"></script>
-<script src="chat.js?v=2"></script>
+<script src="history.js?v=1"></script>
+<script src="profil.js?v=1"></script>
 <script src="pwa.js?v=1"></script>
 <script>
 /* pustaka berat (Excel, PDF) dimuat SETELAH aplikasi tampil, supaya buka web di HP tidak menunggu ~3 MB script */
