@@ -3084,7 +3084,7 @@ const rolesOf = a => { const l = (a && Array.isArray(a.roles) ? a.roles : []).fi
 const roleList = () => { if (!me) return ['Tamu']; if (me.username === SUPER.username) return ['Owner']; const a = admins.find(x => x.username === me.username); return rolesOf(a || me) };
 const hasRole = r => roleList().includes(r);
 const roleName = () => roleList().join(' + ');
-const can = k => hasRole('Owner') || roleList().some(r => permsOf(r).includes(k)); // Owner selalu boleh semua halaman; role ganda = gabungan akses semua rolenya
+const can = k => (k === 'pf' || k === 'chat') ? !!me : hasRole('Owner') || roleList().some(r => permsOf(r).includes(k)); // Owner selalu boleh semua halaman; role ganda = gabungan akses semua rolenya
 const firstPage = () => ['pg', 'in', 'pu', 'rt', 'bd', 'br', 'cf', 'dl', 'rw', 'pr', 'gd', 'scn', 'sc'].find(can);
 let superDone = false;
 async function ensureSuper() { // dibuat sekali per sesi bila belum ada; bila ada, dipastikan tetap Owner (password yang sudah diganti tidak ditimpa)

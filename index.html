@@ -15,7 +15,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Online - Eko</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%F0%9F%9B%8D%EF%B8%8F%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=59">
+<link rel="stylesheet" href="style.css?v=60">
 </head>
 <body>
 
@@ -33,9 +33,11 @@
       <button data-t="rw">Riwayat</button>
       <div class="ng" id="ngPacking" data-p="scn,sc,dj"><button type="button" aria-haspopup="true">Packing ▾</button><div class="sub"><button data-t="scn">Scan</button><button data-t="sc">Data Scanner</button><button data-t="dj">Data Penjualan</button></div></div>
       <div class="ng" id="ngRetur" data-p="rt,bd,br,cf"><button type="button" aria-haspopup="true">Retur ▾</button><div class="sub"><button data-t="rt">Input Retur</button><button data-t="bd">Laporan Retur</button><button data-t="br">Barang Retur</button><button data-t="cf">COD Gagal</button></div></div>
+      <button data-t="chat">Chat <span class="bdg" id="chBdg" hidden></span></button>
+      <button data-t="pf">Profil <span class="bdg" id="pfBdg" hidden></span></button>
       <div class="ng" id="ngProduk" data-p="pr,gd"><button type="button" aria-haspopup="true">Produk ▾</button><div class="sub"><button data-t="pr">Database Produk</button><button data-t="gd">Barang Gudang</button></div></div>
     </nav>
-    <button id="burger" aria-label="Menu" hidden>☰</button>
+    <button id="burger" aria-label="Menu" hidden>☰<span class="bdg" id="bgBdg" hidden></span></button>
   </div>
     <div class="ph">
       <div><h2 id="pt">Pengajuan</h2><p id="ps">Ajukan barang yang dibutuhkan</p></div>
@@ -497,6 +499,11 @@
       <div id="pInpList"></div>
     </div>
   </section>
+  <!-- PROFIL -->
+  <section class="sec" id="pf"></section>
+
+  <!-- CHAT -->
+  <section class="sec" id="chat"></section>
 </main>
 
 <button type="button" id="toTop" class="totop" aria-label="Ke atas" title="Ke atas" hidden>↑</button>
@@ -832,9 +839,10 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="products-seed.js?v=1"></script>
-<script src="script.js?v=94"></script>
+<script src="script.js?v=95"></script>
 <script src="cod.js?v=27"></script>
 <script src="penjualan.js?v=4"></script>
+<script src="chat.js?v=1"></script>
 <script src="pwa.js?v=1"></script>
 <script>
 /* pustaka berat (Excel, PDF) dimuat SETELAH aplikasi tampil, supaya buka web di HP tidak menunggu ~3 MB script */
