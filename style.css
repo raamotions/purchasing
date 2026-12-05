@@ -609,3 +609,5 @@ details.dy.kg>summary::before{margin-top:4px}
 .chb2{max-width:88%}
 .prow{flex-wrap:wrap}
 }
+
+.chbn{display:flex;align-items:center;gap:10px;justify-content:space-between;background:#fff4d6;border-radius:12px;padding:10px 14px;margin-bottom:12px;font-size:13px}

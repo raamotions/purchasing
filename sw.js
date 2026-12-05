@@ -2,7 +2,7 @@
    - halaman utama (index.html): jaringan dulu, tapi jika lebih dari 3 detik langsung pakai salinan tersimpan
    - script / css / ikon (alamatnya berversi ?v=): langsung dari cache, tidak menunggu jaringan
    - pustaka CDN berversi: dari cache. Firestore tidak disentuh. */
-const VER = 'eko-pwa-v9';
+const VER = 'eko-pwa-v10';
 const CDN = ['cdnjs.cloudflare.com', 'www.gstatic.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 const put = (r, res) => { if (res && (res.ok || res.type === 'opaque')) { const cp = res.clone(); caches.open(VER).then(c => c.put(r, cp)) } return res };
 self.addEventListener('install', e => {
@@ -24,4 +24,12 @@ self.addEventListener('fetch', e => {
   } else if (u.origin === location.origin || CDN.includes(u.hostname)) {
     e.respondWith(caches.match(r).then(m => m || fetch(r).then(res => put(r, res)).catch(() => Response.error())));
   }
+});
+/* ketuk notifikasi chat: buka / fokuskan aplikasi lalu buka percakapannya */
+self.addEventListener('notificationclick', e => {
+  e.notification.close(); const u = (e.notification.data && e.notification.data.u) || '';
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    for (const c of list) { if ('focus' in c) { if (u) c.postMessage({ chatOpen: u }); return c.focus() } }
+    return self.clients.openWindow(self.registration.scope + (u ? '#chat=' + encodeURIComponent(u) : ''));
+  }));
 });

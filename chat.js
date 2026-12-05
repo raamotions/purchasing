@@ -79,7 +79,7 @@
       chErr = ''; const arr = s.docs.map(d => d.data());
       if (firstP) { arr.forEach(p => seenP.add(p.id)); firstP = false }
       else arr.forEach(p => {
-        if (!seenP.has(p.id)) { seenP.add(p.id); if (p.status === 'pending' && p.b === uName) { beep(); toast(nameOf(p.a) + ' mengajak kamu jadi partner', () => go('pf')) } }
+        if (!seenP.has(p.id)) { seenP.add(p.id); if (p.status === 'pending' && p.b === uName) { beep(); if (document.hidden) sysNotify('Ajakan partner', nameOf(p.a) + ' mengajak kamu jadi partner', '', 'req-' + p.a); else toast(nameOf(p.a) + ' mengajak kamu jadi partner', () => go('pf')) } }
       });
       pts = arr; renderAll();
     }, fail);
@@ -98,19 +98,50 @@
   }
   function newMsg(m) {
     const viewing = onPage('chat') && cur === m.from && !document.hidden;
-    if (!viewing) { beep(); toast(nameOf(m.from) + ': ' + preview(m), () => { go('chat'); open(m.from) }) }
+    if (document.hidden) sysNotify(nameOf(m.from), preview(m), m.from, 'chat-' + m.from); // layar HP / laptop
+    if (!viewing) { beep(); if (!document.hidden) toast(nameOf(m.from) + ': ' + preview(m), () => { go('chat'); open(m.from) }) }
     else beep();
   }
+
+  /* ---------- notifikasi sistem & angka di ikon aplikasi ---------- */
+  const ntOK = () => 'Notification' in window;
+  const ntPerm = () => ntOK() ? Notification.permission : 'unsupported';
+  async function sysNotify(title, body, u, tag) {
+    if (ntPerm() !== 'granted') return;
+    const o = { body, icon: 'icon-192.png', badge: 'icon-192.png', tag, renotify: true, data: { u: u || '' } };
+    try { const r = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); if (r) { await r.showNotification(title, o); return } } catch (e) {}
+    try { const n = new Notification(title, o); n.onclick = () => { window.focus(); if (u) { pendingOpen = u; tryOpen() } n.close() } } catch (e) {}
+  }
+  function appBadge(n) { try { const r = n > 0 ? (navigator.setAppBadge && navigator.setAppBadge(n)) : (navigator.clearAppBadge && navigator.clearAppBadge()); if (r && r.catch) r.catch(() => {}) } catch (e) {} }
+  async function askNotif() { try { await Notification.requestPermission() } catch (e) {} renderNt(); if (ntPerm() === 'granted') sysNotify('Notifikasi aktif', 'Kamu akan diberi tahu saat ada pesan baru.', '', 'test') }
+  function renderNt() {
+    const p = ntPerm(), ios = /iphone|ipad|ipod/i.test(navigator.userAgent), pwa = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+    let h;
+    if (p === 'unsupported') h = '<div class="hint">' + (ios && !pwa ? 'Di iPhone / iPad, notifikasi hanya bisa dipakai setelah web dipasang ke Layar Utama (Safari → Bagikan → Tambah ke Layar Utama), lalu dibuka dari ikonnya.' : 'Browser ini tidak mendukung notifikasi.') + '</div>';
+    else if (p === 'granted') h = '<span class="tag in">Notifikasi aktif</span> <button class="btn ghost sm" type="button" data-nt="test">Coba notifikasi</button>';
+    else if (p === 'denied') h = '<div class="msg bad" style="margin:0">Notifikasi diblokir. Buka pengaturan situs / aplikasi di browser, ubah Notifikasi menjadi Izinkan, lalu muat ulang halaman.</div>';
+    else h = '<button class="btn" type="button" data-nt="ask">🔔 Aktifkan notifikasi</button>';
+    ['#pfNt', '#chNt'].forEach(id => { const e = $(id); if (e) e.innerHTML = id === '#chNt' ? (p === 'default' ? '<div class="chbn"><span>Aktifkan notifikasi agar pesan baru muncul di layar HP / laptop.</span><button class="btn sm" type="button" data-nt="ask">Aktifkan</button></div>' : '') : h });
+  }
+  let pendingOpen = null;
+  function tryOpen() {
+    if (!pendingOpen || !uName || firstP) return;
+    const u = pendingOpen; pendingOpen = null; const p = ptWith(u);
+    if (p && p.status === 'accepted') open(u); else if (!onPage('chat')) go('chat');
+  }
+  { const h = /^#chat=(.+)$/.exec(location.hash || ''); if (h) { pendingOpen = decodeURIComponent(h[1]); try { history.replaceState(null, '', location.pathname + location.search) } catch (e) {} } }
+  if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', e => { const d = e.data || {}; if (d.chatOpen) { pendingOpen = d.chatOpen; tryOpen() } });
+  document.addEventListener('click', e => { const b = e.target.closest('[data-nt]'); if (!b) return; if (b.dataset.nt === 'ask') askNotif(); else sysNotify('Tes notifikasi', 'Notifikasi berjalan dengan baik.', '', 'test') });
 
   /* ---------- lencana merah ---------- */
   function badges() {
     const un = uName ? totalUnread() : 0, rq = uName ? incoming().length : 0, all = un + rq;
     const set = (id, n) => { const e = $(id); if (!e) return; e.hidden = !n; e.textContent = n > 99 ? '99+' : n };
     set('#chBdg', un); set('#pfBdg', rq); set('#bgBdg', all);
-    document.title = (un ? '(' + un + ') ' : '') + BASE_TITLE;
+    document.title = (un ? '(' + un + ') ' : '') + BASE_TITLE; appBadge(all);
   }
   function renderAll() {
-    badges();
+    badges(); tryOpen();
     if (onPage('pf')) renderPf();
     if (onPage('chat')) { renderChat(); renderRoom(); markRead() }
   }
@@ -150,6 +181,7 @@
   function buildPf() {
     $('#pf').innerHTML =
       `<div class="card"><h3>Profil Saya</h3><div id="pfErr"></div><div id="pfAcc"></div></div>
+       <div class="card"><h3>Notifikasi</h3><p class="hint">Pesan baru muncul sebagai notifikasi di layar HP / laptop dan angka merah di ikon aplikasi (selama aplikasi masih terbuka atau berjalan di latar belakang).</p><div id="pfNt"></div></div>
        <div class="card"><h3>Jumlah Partner <span class="tag" id="pfCnt">0</span></h3><div id="pfReq"></div><div id="pfPts"></div></div>
        <div class="card"><h3>Cari Partner</h3><p class="hint">Isi username temanmu lalu tekan Cari. Ketuk tombol + untuk mengirim undangan; setelah dia menerima, kalian bisa saling chat.</p>
          <div class="chs"><input id="pfQ" placeholder="Username teman" autocomplete="off" autocapitalize="none"><button class="btn" id="pfFind" type="button">Cari</button></div><div id="pfFound"></div></div>
@@ -181,7 +213,7 @@
   }
   function renderPf() {
     if (!$('#pfAcc')) buildPf();
-    renderPfAcc();
+    renderPfAcc(); renderNt();
     $('#pfErr').innerHTML = chErr ? `<div class="msg bad">${esc(chErr)}</div>` : '';
     if (!db) { $('#pfPts').innerHTML = '<div class="empty">Fitur partner membutuhkan koneksi Firebase (saat ini mode lokal).</div>'; $('#pfReq').innerHTML = ''; $('#pfCnt').textContent = '0'; return }
     const ac = accepted(); $('#pfCnt').textContent = ac.length;
@@ -194,7 +226,7 @@
   /* ---------- halaman CHAT ---------- */
   function buildChat() {
     $('#chat').innerHTML =
-      `<div id="chErr"></div>
+      `<div id="chNt"></div><div id="chErr"></div>
        <div class="card chw" id="chW">
         <div class="chl">
           <div class="chs chsp"><input id="chQ" placeholder="Cari username untuk jadi partner" autocomplete="off" autocapitalize="none"><button class="btn sm" id="chFind" type="button">Cari</button></div>
@@ -242,6 +274,7 @@
   }
   function renderChat() {
     if (!$('#chW')) buildChat();
+    renderNt();
     $('#chErr').innerHTML = chErr ? `<div class="msg bad" style="margin:0 0 12px">${esc(chErr)}</div>` : '';
     if (!db || !uName) { $('#chPts').innerHTML = '<div class="empty">Chat membutuhkan koneksi Firebase (saat ini mode lokal).</div>'; $('#chReq').innerHTML = ''; return }
     const rq = reqRows(); $('#chReq').innerHTML = rq ? '<div class="chsec">Undangan</div>' + rq : '';
