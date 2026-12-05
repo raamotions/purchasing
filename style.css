@@ -513,3 +513,9 @@ details.dy.kg>summary{display:flex;align-items:center;gap:10px}
 #cfWhy[hidden]{display:none}
 #cfWhy .cfwi{margin-top:8px;padding-top:8px;border-top:1px solid #d6e6f4;word-break:break-word}
 #cfWhy .cfwf{margin-top:10px;font-size:12px;color:#5a7692}
+/* J&T: merah = belum sesuai, biru = cocok Big Seller, hijau = ditandai Sesuai */
+tr.cfblue td{background:#d3e4ff}
+.tag.cfbl{background:#d3e4ff;color:#244f9e}
+tr.cfjtr,tr[data-jtreal]{cursor:pointer}
+details.dy.kg>summary{align-items:flex-start}
+details.dy.kg>summary::before{margin-top:4px}
