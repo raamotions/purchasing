@@ -425,6 +425,7 @@ function cfSubmit(raw) {
   const info = eks + ' · ' + n + '/' + krg2 + ' PCS' + (n >= krg2 ? ' (karung penuh)' : '') + (past ? ' · grup ' + cfDay(day) : '');
   if (cfM().length && !inMf) { msg('#cfMsg', '⚠ ' + resi + ' tersimpan, tapi TIDAK ADA di manifest.'); mm.classList.add('bad'); snBeep(true); if (navigator.vibrate) navigator.vibrate([90, 50, 90]); if (cam) cfPopShow('ok', 'BERHASIL', resi + '\n' + info, true, '⚠ Tidak ada di manifest') }
   else { msg('#cfMsg', '✓ ' + resi + ' tersimpan · ' + info, true); snBeep(false); if (navigator.vibrate) navigator.vibrate(60); if (cam) cfPopShow('ok', 'BERHASIL', resi + '\n' + info, false) }
+  cfTab = cfCat(eks); store.set('cf_tab', cfTab); // tab pindah ke ekspedisi yang baru discan supaya hasilnya langsung terlihat
   openState['cfd' + day] = true; back(); renderCf(true);
 }
 $('#cfResi').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); cfSubmit($('#cfResi').value) } });
@@ -562,11 +563,18 @@ function cfEksHtml(d, e, B, filt) { // satu ekspedisi di dalam satu hari
   const inner = ks.map((g, i) => cfGrpHtml(g, true, i, filt, ks.length === 1 ? pd : null)).join('') + (ks.length !== 1 && pd.length ? cfBsKgHtml(d, e, pd) : '') + (jt.length ? cfJtKgHtml(d, jt) : ''); // lebih dari satu karung: karung baru khusus data BigSeller tanpa manifest
   return `<details class="dy kg ek" data-k="${esc(key)}"${open ? ' open' : ''}><summary><div class="cfgh"><div class="cft"><b>${esc(e)}</b>${ks.length ? ` <span class="tag">${NF(ks.length)} karung</span> <span class="tag">${NF(n)} data</span>` : ''}${jt.length ? ` <span class="tag cfbl">${NF(jt.length)} manifest J&T</span>` : ''}${pd.length ? ` <span class="tag ed">${NF(pd.length)} BigSeller tanpa manifest</span>` : ''}</div></div></summary>${inner}</details>`;
 }
+const CF_TABS = ['SPX', 'J&T', 'Cargo', 'Lainnya']; // tab (seperti map) di bagian grup harian
+const cfCat = e => e === 'SPX' ? 'SPX' : e === 'J&T' ? 'J&T' : e === 'CARGO' ? 'Cargo' : 'Lainnya'; // GTL, SI CEPAT, JNE, LEX & tanpa ekspedisi = Lainnya
+let cfTab = store.get('cf_tab', 'SPX'); if (!CF_TABS.includes(cfTab)) cfTab = 'SPX';
 function cfRenderGrp() {
   cfSnap();
-  const G = cfFiltered(), el = $('#cfGrp'); cfLast = G; const MM = cfM().length ? cfMatch() : null; cfUsedSet = MM ? MM.used : new Set(); cfMof = MM ? MM.mof : new Map();
-  const bsP = cfBsPendF(), jp = cfJtPendF();
-  if (!G.length && !bsP.length && !jp.length) { el.innerHTML = '<div class="empty">Belum ada hasil scan.</div>'; cfBulkBar(); return }
+  const GA = cfFiltered(), el = $('#cfGrp'); cfLast = GA; const MM = cfM().length ? cfMatch() : null; cfUsedSet = MM ? MM.used : new Set(); cfMof = MM ? MM.mof : new Map();
+  const bsA = cfBsPendF(), jpA = cfJtPendF(), cnt = {}; CF_TABS.forEach(t => cnt[t] = 0);
+  GA.forEach(g => cnt[cfCat(g.eks)] += g.rows.length); bsA.forEach(x => cnt[cfCat(x.en.e || '')]++); jpA.forEach(() => cnt['J&T']++);
+  const tabs = `<div class="cftabs">${CF_TABS.map(t => `<button type="button" class="cftab${t === cfTab ? ' on' : ''}" data-cftab="${esc(t)}">${esc(t)}<span>${NF(cnt[t])}</span></button>`).join('')}</div>`;
+  const G = GA.filter(g => cfCat(g.eks) === cfTab), bsP = bsA.filter(x => cfCat(x.en.e || '') === cfTab), jp = cfTab === 'J&T' ? jpA : []; // hanya data ekspedisi pada tab yang dibuka
+  if (!GA.length && !bsA.length && !jpA.length) { el.innerHTML = tabs + '<div class="empty">Belum ada hasil scan.</div>'; cfBulkBar(); return }
+  if (!G.length && !bsP.length && !jp.length) { el.innerHTML = tabs + '<div class="empty">Belum ada data ' + esc(cfTab) + '.</div>'; cfBulkBar(); return }
   const today = dayWIB(Date.now()), filt = ['#cfFD', '#cfTD', '#cfFE', '#cfQ'].some(x => $(x).value), all = [].concat(...G.map(g => g.rows)), days = {};
   G.forEach(g => (days[g.day] = days[g.day] || []).push(g));
   const pd = {}, jd = {}; bsP.forEach(x => { (pd[x.d] = pd[x.d] || []).push(x); days[x.d] = days[x.d] || [] }); jp.forEach(x => { (jd[x.d] = jd[x.d] || []).push(x); days[x.d] = days[x.d] || [] });
@@ -575,7 +583,7 @@ function cfRenderGrp() {
     const gs = days[d].sort((a, b) => b.t1 - a.t1), n = gs.reduce((s, g) => s + g.rows.length, 0), nb = cfBsDayN(d), k = 'cfd' + d, open = k in openState ? openState[k] : (filt || d === today || !!pd[d] || !!jd[d]), pn = (pd[d] || []).length, nj = (jd[d] || []).length;
     html += `<details class="dy" data-k="${k}"${open ? ' open' : ''}><summary>${dayLbl(d)} <span class="tag">${NF(n)} data</span>${pn ? ` <span class="tag ed">${NF(pn)} BigSeller tanpa manifest</span>` : ''}${nj ? ` <span class="tag cfbl">${NF(nj)} manifest J&T</span>` : ''}${(n || nb || nj) ? `<button class="btn ghost sm cfdx" type="button" data-cfdday="${d}" title="Hapus tanggal ini (data scan dan data BigSeller bertanggal ini)">Hapus</button>` : ''}</summary>${cfDayBody(d, gs, pd[d] || [], filt, jd[d] || [])}</details>`;
   });
-  el.innerHTML = html; cfBulkBar();
+  el.innerHTML = tabs + html; cfBulkBar();
 }
 function renderCf(force) {
   if (!$('#cf')) return;
@@ -584,7 +592,9 @@ function renderCf(force) {
   const a = document.activeElement;
   if (force || !(a && $('#cfGrp').contains(a) && /^(INPUT|SELECT)$/.test(a.tagName))) cfRenderGrp(); // jangan ganggu saat sedang mengetik / memilih
 }
-$('#cfGrp').addEventListener('click', e => {
+$('#cfGrp').addEventListener('click', e => { // pindah tab ekspedisi
+  const tb = e.target.closest('[data-cftab]');
+  if (tb) { e.preventDefault(); cfTab = tb.dataset.cftab; store.set('cf_tab', cfTab); cfSel.clear(); cfRenderGrp(); return }
   const dd = e.target.closest('[data-cfdday]');
   if (dd) { // hapus semua data scan pada satu hari (satu-satunya cara menghapus data yang sudah masuk grup, selain Hapus per resi)
     e.preventDefault(); e.stopPropagation();

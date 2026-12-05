@@ -519,3 +519,10 @@ tr.cfblue td{background:#d3e4ff}
 tr.cfjtr,tr[data-jtreal]{cursor:pointer}
 details.dy.kg>summary{align-items:flex-start}
 details.dy.kg>summary::before{margin-top:4px}
+
+/* tab ekspedisi di grup harian (seperti map) */
+.cftabs{display:flex;gap:6px;margin:6px 0 16px;border-bottom:2px solid #bcd9ef;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.cftab{border:1px solid #bcd9ef;border-bottom:0;background:#e6f1fc;color:#3a66b4;font:inherit;font-weight:700;font-size:14px;padding:10px 18px;border-radius:12px 12px 0 0;cursor:pointer;display:flex;align-items:center;gap:8px;white-space:nowrap;margin-bottom:-2px;flex:none}
+.cftab span{background:#fff;color:#3a66b4;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:700}
+.cftab.on{background:#4a7bd0;color:#fff;border-color:#4a7bd0}
+.cftab.on span{background:rgba(255,255,255,.25);color:#fff}
