@@ -15,7 +15,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Online - Eko</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%F0%9F%9B%8D%EF%B8%8F%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=61">
+<link rel="stylesheet" href="style.css?v=62">
 </head>
 <body>
 
@@ -352,6 +352,15 @@
         <div class="xb"><button class="btn ghost sm" id="cfFReset" type="button">Reset filter</button><button class="btn ghost sm" id="cfXls" type="button">Export Excel</button><button class="btn ghost sm" id="cfPdf" type="button">Export PDF</button></div>
       </div>
       <div class="bds"><label for="cfQ">Cari resi</label><input id="cfQ" placeholder="Cari nomor resi..." autocomplete="off" style="text-transform:uppercase"></div>
+      <div id="cfTabs"></div>
+      <div class="cffz" id="cfFz" hidden>
+        <h4>Cek Fisik J&amp;T</h4>
+        <div class="cffzg"><div><label>Tanggal dari</label><input type="date" id="cfFzD0"></div><div><label>Tanggal sampai</label><input type="date" id="cfFzD1"></div></div>
+        <label>No. Resi untuk cek fisik (boleh banyak, pisahkan dengan baris baru, spasi, atau koma)</label>
+        <textarea id="cfFzTx" rows="4" placeholder="Tempel atau ketik No. Resi di sini..."></textarea>
+        <div class="cfbtns"><button class="btn sm" id="cfFzGo" type="button">Submit</button></div>
+        <div class="msg" id="cfFzMsg"></div>
+      </div>
       <div class="cfbulk" id="cfBulk" hidden><b id="cfBulkN"></b><button class="btn sm" id="cfBulkMove" type="button">Edit / Pindahkan</button><button class="btn ghost sm" id="cfBulkDel" type="button">Hapus</button><button class="btn ghost sm" id="cfBulkClr" type="button">Batal tandai</button></div>
       <div id="cfGrp"></div>
     </div>
@@ -856,7 +865,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="products-seed.js?v=1"></script>
 <script src="script.js?v=96"></script>
-<script src="cod.js?v=27"></script>
+<script src="cod.js?v=28"></script>
 <script src="penjualan.js?v=4"></script>
 <script src="history.js?v=1"></script>
 <script src="profil.js?v=1"></script>

@@ -543,3 +543,9 @@ details.dy.kg>summary::before{margin-top:4px}
 .pfend #pfPwBox .pfbtns .btn{width:auto}
 .btn.out{background:var(--bad);color:#fff}
 .btn.out:hover{filter:brightness(1.1)}
+/* Cek Fisik J&T */
+.cffz{background:#eef6ff;border:1px solid #bcd9ef;border-radius:12px;padding:14px 16px;margin:0 0 14px}
+.cffz[hidden]{display:none}
+.cffz h4{margin:0 0 10px;font-size:15px}
+.cffzg{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:600px){.cffzg{grid-template-columns:1fr}}
