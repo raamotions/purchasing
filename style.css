@@ -516,7 +516,6 @@ details.dy.kg>summary{display:flex;align-items:center;gap:10px}
 /* J&T: merah = belum sesuai, biru = cocok Big Seller, hijau = ditandai Sesuai */
 tr.cfblue td{background:#d3e4ff}
 .tag.cfbl{background:#d3e4ff;color:#244f9e}
-tr.cfjtr,tr[data-jtreal]{cursor:pointer}
 details.dy.kg>summary{align-items:flex-start}
 details.dy.kg>summary::before{margin-top:4px}
 

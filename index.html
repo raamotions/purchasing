@@ -15,7 +15,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Online - Eko</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%F0%9F%9B%8D%EF%B8%8F%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=62">
+<link rel="stylesheet" href="style.css?v=63">
 </head>
 <body>
 
@@ -344,7 +344,7 @@
     </div>
     <div class="card">
       <h3>Hasil Scan COD Gagal</h3>
-      <p class="hint">Dikelompokkan per tanggal dan karung. <b style="color:var(--ok)">Hijau</b> = cocok dengan manifest, <b style="color:var(--bad)">merah</b> = ada di BigSeller tapi manifest kosong. Check Status dan Deskripsi bisa diedit langsung. Untuk edit / hapus banyak resi: <b>HP</b> tahan barisnya sampai tertandai, <b>laptop</b> klik kanan lalu pilih <b>Tandai</b>.</p>
+      <p class="hint">Dikelompokkan per tanggal dan karung. <b style="color:var(--ok)">Hijau</b> = cocok dengan manifest, <b style="color:var(--bad)">merah</b> = ada di BigSeller tapi manifest kosong. Check Status dan Deskripsi bisa diedit langsung. Untuk edit / hapus banyak data (semua folder, termasuk J&amp;T): <b>HP</b> tahan barisnya sampai tertandai, <b>laptop</b> klik kanan lalu pilih <b>Tandai</b>. Setelah ada yang ditandai, pakai tombol di bagian atas (Pindahkan, Hapus, dan khusus J&amp;T: Sesuai / Hapus Cek Fisik).</p>
       <div class="exf">
         <div><label>Dari tanggal</label><input type="date" id="cfFD"></div>
         <div><label>Sampai tanggal</label><input type="date" id="cfTD"></div>
@@ -361,7 +361,7 @@
         <div class="cfbtns"><button class="btn sm" id="cfFzGo" type="button">Submit</button></div>
         <div class="msg" id="cfFzMsg"></div>
       </div>
-      <div class="cfbulk" id="cfBulk" hidden><b id="cfBulkN"></b><button class="btn sm" id="cfBulkMove" type="button">Edit / Pindahkan</button><button class="btn ghost sm" id="cfBulkDel" type="button">Hapus</button><button class="btn ghost sm" id="cfBulkClr" type="button">Batal tandai</button></div>
+      <div class="cfbulk" id="cfBulk" hidden><b id="cfBulkN"></b><button class="btn sm" id="cfBulkMove" type="button">Edit / Pindahkan</button><button class="btn ghost sm" id="cfBulkOk" type="button" hidden>Sesuai</button><button class="btn ghost sm" id="cfBulkNo" type="button" hidden>Batal Sesuai</button><button class="btn ghost sm" id="cfBulkFz" type="button" hidden>Hapus Cek Fisik</button><button class="btn ghost sm" id="cfBulkDel" type="button">Hapus</button><button class="btn ghost sm" id="cfBulkClr" type="button">Batal tandai</button></div>
       <div id="cfGrp"></div>
     </div>
   </section>
@@ -865,7 +865,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="products-seed.js?v=1"></script>
 <script src="script.js?v=96"></script>
-<script src="cod.js?v=28"></script>
+<script src="cod.js?v=29"></script>
 <script src="penjualan.js?v=4"></script>
 <script src="history.js?v=1"></script>
 <script src="profil.js?v=1"></script>
