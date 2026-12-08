@@ -41,3 +41,5 @@ body[data-thbg]{background-attachment:fixed}
 #thFx{position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:-1}
 @media(max-width:900px){#thBtn,#thPop{display:none!important}}
 @media print{#thFx,#thBtn,#thPop,#thAnim{display:none!important}}
+/* kartu selalu solid, Animasi ON maupun OFF */
+.card{background:var(--card)!important}
