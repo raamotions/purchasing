@@ -552,3 +552,8 @@ details.dy.kg>summary::before{margin-top:4px}
 td.cfket{text-align:center;width:48px;padding-left:6px;padding-right:6px}
 #cfKetTip{position:fixed;z-index:95;max-width:260px;background:#fff;border:1px solid #bcd9ef;border-radius:10px;padding:9px 12px;font-size:13px;line-height:1.45;color:#1c3550;box-shadow:0 10px 30px rgba(40,90,150,.28);pointer-events:none}
 #cfKetTip[hidden]{display:none}
+/* pilihan ekspedisi untuk upload BigSeller */
+.cfbseks{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.cfbsl{font-size:13px;font-weight:600;color:#5a7692}
+.cfbse{border:1px solid #bcd9ef;background:#e6f1fc;color:#3a66b4;font:inherit;font-weight:700;font-size:14px;padding:8px 18px;border-radius:10px;cursor:pointer}
+.cfbse.on{background:#4a7bd0;border-color:#4a7bd0;color:#fff}
