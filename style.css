@@ -466,6 +466,7 @@ tr.cfplain td{background:#fff}
 tr.cfwait td{background:#fff7de}
 tr.cfwarn td{background:#fff4dd}
 #cfGrp td select,#cfGrp td input{padding:7px 9px;font-size:13px;min-width:130px}
+.cfdt{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 @media(max-width:900px){.cfg2,.cfform{grid-template-columns:1fr}}
 @media(max-width:700px){.cfcmpf{grid-template-columns:1fr}}
 .cfbulk{position:sticky;top:8px;z-index:5;display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#fff;border:1px solid #bcd9ef;border-radius:12px;padding:10px 14px;margin:10px 0;box-shadow:0 4px 14px rgba(50,110,170,.22)}

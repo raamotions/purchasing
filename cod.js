@@ -18,9 +18,9 @@ const cfTm = ts => new Date(ts).toLocaleTimeString('en-GB', { timeZone: 'Asia/Ja
 const cfFine = () => !(window.matchMedia && matchMedia('(pointer:coarse)').matches); // true = ada mouse/keyboard (bukan layar sentuh)
 
 /* ---------- pilihan ---------- */
-$('#cfMEks').innerHTML = '<option value="">Tidak ditentukan</option>' + CF_EKS.map(e => `<option>${esc(e)}</option>`).join('');
+$('#cfMEks').innerHTML = [['SPX', 'SPX'], ['J&T', 'J&T Express'], ['CARGO', 'Cargo']].map(o => `<option value="${esc(o[0])}">${esc(o[1])}</option>`).join(''); // dropdown Ekspedisi Manifest
 ['#cfFE'].forEach(id => $(id).innerHTML = '<option value="">Semua</option>' + CF_EKS.map(e => `<option>${esc(e)}</option>`).join(''));
-$('#cfMEks').value = store.get('cf_eks', '') || ''; // ekspedisi scan = Ekspedisi manifest
+$('#cfMEks').value = store.get('cf_eks', '') || 'SPX'; if (!$('#cfMEks').value) $('#cfMEks').value = 'SPX'; // ekspedisi scan = Ekspedisi manifest
 $('#cfKrg').value = store.get('cf_krg', 36);
 $('#cfMD').value = dayWIB(Date.now()); // tanggal manifest (bisa diganti, mis. 25 / 26)
 caps($('#cfResi'));
@@ -188,13 +188,6 @@ async function cfReadBs(files) {
   $('#cfBsPick').onclick = () => $('#cfBsFile').click();
   $('#cfBsFile').onchange = e => { cfReadBs(e.target.files); e.target.value = '' };
 })();
-$('#cfBClr').onclick = () => {
-  if (!cfB().length) return msg('#cfBMsg', 'Data BigSeller sudah kosong.');
-  if (!confirm('Kosongkan data BigSeller (' + NF(cfB().length) + ' baris)?')) return;
-  if (!cfSave(cfM(), [])) return msg('#cfBMsg', 'Gagal menyimpan.');
-  msg('#cfBMsg', 'Data BigSeller dikosongkan.', true); renderCf(true);
-};
-
 /* ---------- perbandingan manifest vs scan ---------- */
 function cfMatch() { // scan <-> manifest (semua tanggal). Resi lain pada pesanan yang sama ikut dianggap cocok
   const byKey = new Map(), used = new Set(), mof = new Map(); // mof: data scan -> nomor manifest yang cocok
@@ -1049,10 +1042,5 @@ $('#cfGrp').addEventListener('click', e => {
   e.preventDefault(); if (!confirm('Hapus Cek Fisik resi ini?')) return;
   if (cfSave(cfM(), cfB(), cfFz().filter(x => cfKey(x.r) !== b.dataset.cffzdel))) renderCf(true);
 });
-/* ---------- pilihan ekspedisi untuk upload data BigSeller ---------- */
-function cfBsEksPaint() {
-  $$('#cfBsEks [data-bseks]').forEach(b => b.classList.toggle('on', b.dataset.bseks === cfBsEks));
-  const h = $('#cfBsEksH'); if (h) h.textContent = cfBsEks ? 'Dipilih: ' + (cfBsEks === 'CARGO' ? 'Cargo' : cfBsEks) + ' (aturan ekspedisi ini dipakai untuk semua baris).' : 'Belum dipilih: otomatis dari awalan No. Resi. SPXxxxx masuk folder SPX, JYxxxx masuk folder J&T.';
-}
-$('#cfBsEks').addEventListener('click', e => { const b = e.target.closest('[data-bseks]'); if (!b) return; cfBsEks = cfBsEks === b.dataset.bseks ? '' : b.dataset.bseks; cfBsEksPaint() });
-cfBsEksPaint();
+/* ---------- ekspedisi data BigSeller: otomatis dari awalan No. Resi (tombol pilihan dihapus) ---------- */
+function cfBsEksPaint() { }
