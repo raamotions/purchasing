@@ -41,6 +41,3 @@ body[data-thbg]{background-attachment:fixed}
 #thFx{position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:-1}
 @media(max-width:900px){#thBtn,#thPop{display:none!important}}
 @media print{#thFx,#thBtn,#thPop,#thAnim{display:none!important}}
-
-/* animasi ada di lapisan paling belakang; kartu dibuat sedikit tembus pandang agar efek samar terlihat tanpa mengganggu tulisan */
-:root[data-anim=on]:is([data-theme=pink],[data-theme=xmas],[data-theme=gold],[data-theme=cny]) .card{background:color-mix(in srgb,var(--card) 88%,transparent)}

@@ -15,7 +15,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Online - Eko</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%F0%9F%9B%8D%EF%B8%8F%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=66">
+<link rel="stylesheet" href="style.css?v=67">
 <link rel="stylesheet" href="theme.css?v=2">
 <script>try{var _t=localStorage.getItem("ui_theme");if(_t)document.documentElement.setAttribute("data-theme",_t);document.documentElement.setAttribute("data-anim",localStorage.getItem("ui_anim")==="0"?"off":"on")}catch(e){}</script>
 </head>
@@ -313,7 +313,7 @@
   <section class="sec" id="cf">
     <div class="card">
       <h3>Manifest Ekspedisi &amp; Data BigSeller</h3>
-      <p class="hint">Pilih tanggal, tempel manifest, lalu upload Excel BigSeller (boleh banyak file). Setelah <b>Proses manifest</b>, daftar manifest tampil <b style="color:#b8860b">kuning</b> sampai discan; yang cocok langsung pindah ke grup harian. Data BigSeller yang di-upload langsung masuk ke grup harian (tanggal dari kolom AL), <b style="color:var(--bad)">merah</b> bila nomor manifest-nya kosong.</p>
+      <p class="hint">Pilih tanggal dan Ekspedisi Manifest, isi No. Manifest lalu tekan <b>Proses Manifest</b>, kemudian upload Excel Big Seller (boleh banyak file). Data Big Seller yang di-upload langsung masuk ke grup harian (tanggal dari kolom AL), <b style="color:var(--bad)">merah</b> bila nomor manifest-nya kosong.</p>
       <div class="cfg2">
         <div>
           <div class="cfdt">
@@ -335,12 +335,12 @@
           <div class="msg" id="cfBMsg"></div>
         </div>
       </div>
-      <div id="cfCmp"></div>
+      <div id="cfCmp" hidden></div>
     </div>
     <div class="card">
       <h3>Scan COD Gagal</h3>
       <div class="cfform">
-        <div><label>Jumlah Isi Karung (PCS)</label><input type="number" id="cfKrg" min="1" inputmode="numeric" placeholder="mis. 36"></div>
+        <input type="hidden" id="cfKrg">
         <div><label>No. Resi Pengembalian</label><div class="cfin"><input id="cfResi" placeholder="Ketik jika Barcode / QR tidak bisa discan" autocomplete="off" autocapitalize="characters"><button class="btn" id="cfAdd" type="button">Tambah</button></div></div>
       </div>
       <div class="cfinfo" id="cfInfo"></div>
@@ -870,7 +870,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="products-seed.js?v=1"></script>
 <script src="script.js?v=96"></script>
-<script src="cod.js?v=34"></script>
+<script src="cod.js?v=35"></script>
 <script src="penjualan.js?v=4"></script>
 <script src="history.js?v=1"></script>
 <script src="profil.js?v=1"></script>
