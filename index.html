@@ -491,7 +491,7 @@
       </div>
       <div class="card">
         <h3>Input Produk Massal (Excel / CSV)</h3>
-        <p class="hint">Kolom: <code>SKU</code>, <code>Produk</code>, <code>Varian</code>. Satu baris per SKU. SKU yang sudah ada dilewati. Barcode dan QR dibuat otomatis dari SKU.</p>
+        <p class="hint">Kolom: <code>SKU</code>, <code>Produk</code>, <code>Varian</code>. Satu baris per SKU. Upload berulang aman: SKU yang sudah ada dilewati (tidak dobel). Barcode dan QR dibuat otomatis dari SKU.</p>
         <button class="btn ghost sm" id="tpl" type="button">Unduh Template CSV</button>
         <label>Pilih file</label>
         <input type="file" id="impFile" accept=".xlsx,.xls,.csv">
@@ -501,6 +501,7 @@
     <div class="card" style="margin-top:20px">
       <h3>Database Produk</h3>
       <p class="hint">Edit atau hapus produk memakai kode verifikasi.</p>
+      <button class="btn ghost sm" id="pClear" type="button" style="margin-bottom:12px">Hapus Semua Data Database Produk</button>
       <input id="pSearch" placeholder="CARI SKU, NAMA PRODUK, ATAU VARIAN..." autocomplete="off">
       <div id="pList"></div>
     </div>
@@ -868,8 +869,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="products-seed.js?v=1"></script>
-<script src="script.js?v=96"></script>
+<script src="script.js?v=97"></script>
 <script src="cod.js?v=38"></script>
 <script src="penjualan.js?v=4"></script>
 <script src="history.js?v=1"></script>

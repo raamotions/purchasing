@@ -212,7 +212,7 @@ $('#projBtn').onclick = () => {
   location.reload();
 };
 function refresh() {
-  fillAdm(); pdAutoSeed();
+  fillAdm();
   if ($('#pg').classList.contains('on')) renderReqs(); // hanya menggambar halaman yang sedang dibuka (go() menggambar halaman lain saat dibuka)
   if ($('#pr').classList.contains('on')) renderProducts();
   if ($('#in').classList.contains('on')) renderAuto();
@@ -2372,7 +2372,11 @@ function pdAdd(sku, name, vn) {
   let p = products.find(x => normName(x.name) === name); const isNew = !p;
   if (!p) p = { id: uid(), name, variants: [] };
   if (vn) {
-    if (p.variants.some(v => normName(v.n) === vn)) return { err: 'Varian ' + vn + ' sudah ada pada produk ' + name + '.' };
+    const ev = p.variants.find(v => normName(v.n) === vn);
+    if (ev) { // varian sudah ada: bila belum punya SKU, cukup isi SKU-nya (tidak membuat data ganda)
+      if (ev.sku) return { err: 'Varian ' + vn + ' sudah ada pada produk ' + name + '.' };
+      ev.sku = sku; if (p.inp) p.inp = false; return { p, filled: true };
+    }
     if (!p.variants.length && p.sku) return { err: 'Produk ' + name + ' sudah ada tanpa varian (SKU ' + p.sku + '). Edit dulu produk itu.' };
     p.variants.push({ n: vn, c: pdColor(vn), sku });
   } else {
@@ -2389,7 +2393,6 @@ function pdDraw() {
   $$('#pList [data-qr]').forEach(d => { try { const q = qrcode(0, 'M'); q.addData(d.dataset.qr); q.make(); d.innerHTML = q.createSvgTag({ cellSize: 2, margin: 0, scalable: true }) } catch (e) { d.textContent = '-' } });
 }
 function renderProducts() {
-  pdAutoSeed();
   const q = normName($('#pSearch').value), all = pdRows().filter(r => !r.p.inp);
   const L = q ? all.filter(r => (r.sku + ' ' + r.name + ' ' + r.vn).toUpperCase().includes(q)) : all, V = L.slice(0, pdShow);
   const code = r => r.sku ? `<svg data-bc="${esc(r.sku)}"></svg>` : '-', qr = r => r.sku ? `<div class="pqr" data-qr="${esc(r.sku)}"></div>` : '-';
@@ -2465,21 +2468,17 @@ $('#impFile').onchange = e => {
   };
   rd.readAsArrayBuffer(f);
 };
-// Data awal dari Excel HPP (products-seed.js): otomatis terisi satu kali bila Database Produk belum punya satu pun SKU
-let pdSeeding = false;
-function pdAutoSeed() {
+// Kosongkan seluruh Database Produk (List Produk Inputan tidak ikut terhapus)
+$('#pClear').onclick = () => {
   const base = products.filter(p => !p.inp);
-  if (pdSeeding || !window.PROD_SEED || !base.length || base.some(p => p.sku || (p.variants || []).some(v => v.sku))) return;
-  pdSeeding = true;
-  const map = new Map(), out = [];
-  PROD_SEED.forEach(([sku, name, vn]) => {
-    let p = map.get(name); if (!p) { p = { id: 'x' + String(map.size + 1).padStart(4, '0'), name, variants: [] }; map.set(name, p); out.push(p) }
-    if (vn) p.variants.push({ n: vn, c: pdColor(vn), sku }); else p.sku = sku;
-  });
-  const keep = new Set(out.map(p => p.id));
-  const inp = products.filter(p => p.inp), ops = base.filter(p => !keep.has(p.id)).map(p => ['products', 'del', p.id]).concat(out.map(p => ['products', 'set', p]));
-  products = out.concat(inp); commit(ops); pdShow = 50;
-}
+  if (!base.length) return alert('Database Produk sudah kosong.');
+  const code = prompt('Masukkan kode verifikasi untuk MENGHAPUS SEMUA data Database Produk:'); if (code === null) return;
+  if (code.trim() !== PD_CODE) return alert('Kode verifikasi salah.');
+  if (!confirm('Hapus SEMUA ' + base.length + ' produk dari Database Produk? List Produk Inputan tidak ikut terhapus. Data pengajuan dan purchase lama tetap tersimpan. Tindakan ini tidak bisa dibatalkan.')) return;
+  products = products.filter(p => p.inp);
+  commit(base.map(p => ['products', 'del', p.id])); pdShow = 50; renderProducts();
+  msg('#impMsg', 'Database Produk dikosongkan (' + base.length + ' produk dihapus). Silakan upload data baru.', true);
+};
 
 // edit / hapus (kode verifikasi)
 let pERec = null;
