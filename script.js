@@ -2424,7 +2424,8 @@ $('#pInpList').onclick = e => {
   if (!confirm('Hapus produk inputan "' + p.name + '"? Data pengajuan dan purchase lama tetap tersimpan.')) return;
   products = products.filter(x => x !== p); commit([['products', 'del', p.id]]); renderProducts();
 };
-$('#pSearch').oninput = () => { pdShow = 50; renderProducts() };
+let pSearchT = 0; // tunda gambar ulang saat mengetik (barcode & QR tidak digambar tiap huruf)
+$('#pSearch').oninput = () => { clearTimeout(pSearchT); pSearchT = setTimeout(() => { pdShow = 50; renderProducts() }, 250) };
 caps($('#pSearch')); caps($('#pName')); caps($('#pVar')); caps($('#pSku')); caps($('#pESku')); caps($('#pEName')); caps($('#pEVar'));
 
 // input satuan
