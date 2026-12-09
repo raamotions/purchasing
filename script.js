@@ -92,7 +92,7 @@ const FIREBASE_CONFIG = FIREBASE_PROJECTS[PROJ];
 const SESS = 'pp_session_' + PROJ; // sesi login dipisah per project
 
 const recPids = r => r ? (r.pids && r.pids.length ? r.pids : r.pid ? [r.pid] : []) : []; // semua id foto sebuah rekaman Purchase (data lama: hanya pid)
-let hitData = null; // pengaturan menu Admin > Hitungan (Acuan Hitung per toko)
+let hitData = null, hitRecs = []; // hitData = acuan hitung; hitRecs = riwayat hitungan (Admin > Hitungan) // pengaturan menu Admin > Hitungan (Acuan Hitung per toko)
 let db = null, products = [], reqs = [], records = [], downloads = [], hlog = [], returns = [], rgoods = [], pstock = [], scans = [], codfail = [], cfData = null, photos = {}, admins = [], me = null; // me: {username, name} atau null (tamu)
 let scCache = null, scLim = {}; // Data Scanner: cache daftar baris & batas baris tampil per tanggal
 const sk = k => k === 'pp_session' ? SESS : k; // sesi login terpisah per project
@@ -110,7 +110,7 @@ function loadLocal() {
     { id: 'p2', name: 'Tas Kanvas', variants: [] }
   ];
   reqs = store.get('pp_requests', []); records = store.get('pp_records', []); photos = store.get('pp_photos', {});
-  admins = Object.values(store.get('pp_admins', {})); downloads = store.get('pp_downloads', []); hlog = store.get('pp_hlog', []); returns = store.get('pp_returns', []); rgoods = store.get('pp_rgoods', []); pstock = store.get('pp_pstock', []); scans = store.get('pp_scans', []); scCache = null; codfail = store.get('pp_codfail', []); cfData = store.get('pp_cfdata', null); rolesCfg = store.get('pp_roles', null); hitData = store.get('pp_hitung', null);
+  admins = Object.values(store.get('pp_admins', {})); downloads = store.get('pp_downloads', []); hlog = store.get('pp_hlog', []); returns = store.get('pp_returns', []); rgoods = store.get('pp_rgoods', []); pstock = store.get('pp_pstock', []); scans = store.get('pp_scans', []); scCache = null; codfail = store.get('pp_codfail', []); cfData = store.get('pp_cfdata', null); rolesCfg = store.get('pp_roles', null); hitData = store.get('pp_hitung', null); hitRecs = store.get('pp_hitrec', []);
   [['requests', reqs], ['records', records], ['downloads', downloads], ['hlog', hlog], ['returns', returns], ['rgoods', rgoods], ['pstock', pstock], ['scans', scans], ['admins', admins]].forEach(([c, a]) => fixAdm(c, a, true));
 }
 // ---- nama admin diseragamkan: HURUF KAPITAL
@@ -129,7 +129,7 @@ function commit(ops = []) {
   if (!db) {
     const used = new Set([].concat(...records.map(recPids), ...hlog.map(h => h.pids || [])));
     Object.keys(photos).forEach(k => { if (!used.has(k)) delete photos[k] });
-    const ok = store.set('pp_products', products) && store.set('pp_requests', reqs) && store.set('pp_records', records) && store.set('pp_photos', photos) && store.set('pp_downloads', downloads) && store.set('pp_hlog', hlog) && store.set('pp_returns', returns) && store.set('pp_rgoods', rgoods) && store.set('pp_pstock', pstock) && store.set('pp_scans', scans) && store.set('pp_codfail', codfail) && store.set('pp_cfdata', cfData) && store.set('pp_roles', rolesCfg) && store.set('pp_hitung', hitData);
+    const ok = store.set('pp_products', products) && store.set('pp_requests', reqs) && store.set('pp_records', records) && store.set('pp_photos', photos) && store.set('pp_downloads', downloads) && store.set('pp_hlog', hlog) && store.set('pp_returns', returns) && store.set('pp_rgoods', rgoods) && store.set('pp_pstock', pstock) && store.set('pp_scans', scans) && store.set('pp_codfail', codfail) && store.set('pp_cfdata', cfData) && store.set('pp_roles', rolesCfg) && store.set('pp_hitung', hitData) && store.set('pp_hitrec', hitRecs);
     if (!ok) loadLocal();
     return ok;
   }
@@ -214,6 +214,7 @@ $('#projBtn').onclick = () => {
 };
 function refresh() {
   fillAdm();
+  if (window.hgHist && $('#hg').classList.contains('on')) hgHist();
   if ($('#pg').classList.contains('on')) renderReqs(); // hanya menggambar halaman yang sedang dibuka (go() menggambar halaman lain saat dibuka)
   if ($('#pr').classList.contains('on')) renderProducts();
   if ($('#in').classList.contains('on')) renderAuto();
@@ -260,6 +261,7 @@ function startSync() {
     on('pstock', (a, fc) => pstock = fixAdm('pstock', a, fc).sort((x, y) => y.ts - x.ts));
     on('scans', (a, fc) => { scans = fixAdm('scans', a, fc); scCache = null });
     on('codfail', a => codfail = a);
+    on('hitrec', a => hitRecs = a.sort((x, y) => y.ts - x.ts));
     on('settings', a => { rolesCfg = a.find(x => x.id === 'roles') || null; cfData = a.find(x => x.id === 'cfdata') || null; hitData = a.find(x => x.id === 'hitung') || null; const w = a.find(x => x.id === 'wa'); if (w && Array.isArray(w.nums)) { waNums = w.nums; store.set('pp_wa', waNums) } applyRole() });
     on('downloads', (a, fc) => downloads = fixAdm('downloads', a, fc).sort((x, y) => y.ts - x.ts));
     on('hlog', (a, fc) => hlog = fixAdm('hlog', a, fc).sort((x, y) => y.ts - x.ts));

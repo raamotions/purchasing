@@ -15,7 +15,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Online - Eko</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%F0%9F%9B%8D%EF%B8%8F%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=69">
+<link rel="stylesheet" href="style.css?v=71">
 <link rel="stylesheet" href="theme.css?v=3">
 <script>try{var _t=localStorage.getItem("ui_theme");if(_t)document.documentElement.setAttribute("data-theme",_t);document.documentElement.setAttribute("data-anim",localStorage.getItem("ui_anim")==="0"?"off":"on")}catch(e){}</script>
 </head>
@@ -28,6 +28,7 @@
       <div><h1>Online - Eko</h1><p>Alur Barang &amp; Gudang</p></div>
     </div>
     <nav id="nav">
+      <div class="ng" id="ngAdmin" data-p="hg"><button type="button" aria-haspopup="true">Admin ▾</button><div class="sub"><button data-t="hg">Hitungan</button></div></div>
       <button class="on" data-t="pg">Pengajuan</button>
       <button data-t="in">Input</button>
       <button data-t="pu">Purchase</button>
@@ -35,7 +36,6 @@
       <div class="ng" id="ngRetur" data-p="rt,bd,br,cf"><button type="button" aria-haspopup="true">Retur ▾</button><div class="sub"><button data-t="rt">Input Retur</button><button data-t="bd">Laporan Retur</button><button data-t="br">Barang Retur</button><button data-t="cf">COD Gagal</button></div></div>
       <div class="ng" id="ngProduk" data-p="pr,gd"><button type="button" aria-haspopup="true">Produk ▾</button><div class="sub"><button data-t="pr">Database Produk</button><button data-t="gd">Barang Gudang</button></div></div>
       <button data-t="hs">History</button>
-      <div class="ng" id="ngAdmin" data-p="hg"><button type="button" aria-haspopup="true">Admin ▾</button><div class="sub"><button data-t="hg">Hitungan</button></div></div>
     </nav>
     <button id="burger" aria-label="Menu" hidden>☰</button>
   </div>
@@ -518,26 +518,42 @@
       <div class="hg-bar"><div class="cftabs" id="hgTabs"><button type="button" class="cftab on" data-hgpf="tiktok">Tiktok</button><button type="button" class="cftab" data-hgpf="shopee">Shopee</button></div><button type="button" class="btn ghost hg-pen" id="hgPen" title="Edit Acuan Hitung" aria-label="Edit Acuan Hitung">✏️</button></div>
       <div id="hgSoon" class="empty" hidden>Form hitungan Shopee belum dibuat.</div>
       <div id="hgForm" class="hg-form">
-        <div class="hg-g1">
-          <label>Nama Toko</label>
-          <select id="hgToko"></select>
+        <label>Nama Toko</label>
+        <select id="hgToko"></select>
+        <label>Nama Produk</label>
+        <div id="hgProd"></div>
+        <div class="hg-g2">
+          <div><label>Variasi</label><select id="hgVar" disabled><option value="">Pilih produk dulu</option></select></div>
+          <div><label>Berat</label><div class="hg-in"><input id="hgKg" inputmode="decimal" autocomplete="off" placeholder="0"><span class="sf">Kg</span></div></div>
         </div>
         <div class="hg-g3">
           <div><label>Biaya Admin</label><div class="hg-in"><input id="hgAdmin" inputmode="decimal" autocomplete="off" placeholder="0"><span class="sf">%</span></div></div>
           <div><label>Biaya Ongkir</label><div class="hg-in"><input id="hgOngkir" inputmode="decimal" autocomplete="off" placeholder="0"><span class="sf">%</span></div></div>
           <div><label>Affiliasi</label><div class="hg-in"><input id="hgAff" inputmode="decimal" autocomplete="off" placeholder="0"><span class="sf">%</span></div></div>
           <div><label>Biaya Kemasan</label><div class="hg-in"><span class="pf">Rp.</span><input id="hgKemasan" class="hgpl" inputmode="numeric" autocomplete="off" placeholder="0"></div></div>
+          <div><label id="hgKirimL">Pengiriman</label><div class="hg-in"><span class="pf">Rp.</span><input id="hgKirim" class="hgpl" readonly tabindex="-1" placeholder="0"></div></div>
           <div><label>ROI</label><div class="hg-in"><input id="hgRoi" inputmode="decimal" autocomplete="off" placeholder="0"></div></div>
-          <div><label>Uang diinginkan</label><div class="hg-in"><span class="pf">Rp.</span><input id="hgUang" class="hgpl" inputmode="numeric" autocomplete="off" placeholder="0"></div></div>
         </div>
-        <button type="button" class="hg-out" id="hgOut" title="Klik untuk menyalin"><small>HARGA JUAL</small><b id="hgOutV">-</b><small id="hgOutS">Klik untuk menyalin</small></button>
+        <div class="hg-hj">
+          <div class="hg-uang"><label>Uang Diinginkan</label><div class="hg-in hg-y"><span class="pf">Rp.</span><input id="hgUang" class="hgpl" inputmode="numeric" autocomplete="off" placeholder="0"></div></div>
+          <div class="hg-camp"><label>Campaign</label><div class="hg-in"><input id="hgCamp" inputmode="decimal" autocomplete="off" placeholder="0"><span class="sf">%</span></div></div>
+        </div>
+        <label>Harga Jual</label>
+        <button type="button" class="hg-out" id="hgOut" title="Klik untuk menyalin"><b id="hgOutV">-</b><small id="hgOutS">Klik untuk menyalin</small></button>
         <div class="hg-opt">
           <div><label class="chk"><input type="checkbox" id="hgCa"> Additional (%)</label><div class="hg-in" id="hgAW" hidden><input id="hgAp" inputmode="decimal" autocomplete="off" placeholder="0"><span class="sf">%</span></div></div>
           <div><label class="chk"><input type="checkbox" id="hgCb"> Additional Rp.</label><div class="hg-in" id="hgBW" hidden><span class="pf">Rp.</span><input id="hgAr" class="hgpl" inputmode="numeric" autocomplete="off" placeholder="0"></div></div>
           <div><label class="chk"><input type="checkbox" id="hgCc"> Adjustment</label><div class="hg-in" id="hgCW" hidden><span class="pf">Rp.</span><input id="hgAj" class="hgpl" inputmode="numeric" autocomplete="off" placeholder="0"></div></div>
         </div>
+        <button type="button" class="btn hg-sub" id="hgSubmit">Submit</button>
+        <div class="msg" id="hgMsg"></div>
         <div class="hint2" id="hgNote">Rumus Harga Jual masih sementara, menunggu logika final.</div>
       </div>
+    </div>
+    <div class="card" id="hgHistCard" style="margin-top:20px">
+      <h3>Riwayat Hitungan</h3>
+      <input id="hgQ" placeholder="CARI NAMA BARANG..." autocomplete="off">
+      <div id="hgHist"></div>
     </div>
   </section>
   <!-- HISTORY (gabungan Download + Riwayat) -->
@@ -653,9 +669,7 @@
 <!-- MODAL ACUAN HITUNG -->
 <div class="modal" id="hgmdl" hidden><div class="box hg-box">
   <h3>Acuan Hitung <span id="hgmPf"></span></h3>
-  <p class="hint">Daftar toko beserta angka acuannya. Saat toko dipilih di form, angka ini terisi otomatis.</p>
   <div id="hgmList"></div>
-  <button type="button" class="btn ghost sm" id="hgmAdd">+ Tambah Toko</button>
   <div class="msg" id="hgmMsg"></div>
   <div class="acts"><button class="btn ghost" id="hgmCancel" type="button">Batal</button><button class="btn" id="hgmSave" type="button">Simpan</button></div>
 </div></div>
@@ -908,10 +922,10 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="script.js?v=99"></script>
+<script src="script.js?v=100"></script>
 <script src="cod.js?v=38"></script>
 <script src="penjualan.js?v=4"></script>
-<script src="hitungan.js?v=3"></script>
+<script src="hitungan.js?v=5"></script>
 <script src="history.js?v=1"></script>
 <script src="profil.js?v=1"></script>
 <script src="pwa.js?v=1"></script>

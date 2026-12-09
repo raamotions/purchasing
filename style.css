@@ -561,9 +561,10 @@ td.cfket{text-align:center;width:48px;padding-left:6px;padding-right:6px}
 /* ---------- Admin > Hitungan ---------- */
 .hg-form{max-width:520px;margin:0 auto}
 .hg-form label{display:block;margin:0 0 4px;font-size:12px;font-weight:700}
-.hg-g1{margin-bottom:12px}
-.hg-g3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px 12px;margin-bottom:16px}
+.hg-form>label{margin-top:10px}
 .hg-form input,.hg-form select{padding:9px 10px}
+.hg-g2{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;margin-top:10px}
+.hg-g3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px 12px;margin:10px 0 12px}
 .hg-bar{display:flex;align-items:flex-end;gap:10px}
 .hg-bar .cftabs{flex:1;min-width:0}
 .hg-pen{padding:6px 12px;font-size:16px;margin-bottom:6px;flex:none}
@@ -572,18 +573,34 @@ td.cfket{text-align:center;width:48px;padding-left:6px;padding-right:6px}
 .hg-in input.hgpl{padding-left:38px;padding-right:10px}
 .hg-in .sf,.hg-in .pf{position:absolute;top:50%;transform:translateY(-50%);opacity:.6;pointer-events:none;font-weight:700;font-size:13px}
 .hg-in .sf{right:10px}.hg-in .pf{left:10px}
-.hg-out{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:100%;padding:16px 12px;border:2px solid var(--pri);border-radius:16px;background:var(--soft);color:var(--ink);font:inherit;cursor:pointer;text-align:center}
-.hg-out b{font-size:clamp(32px,8vw,48px);font-weight:800;line-height:1.05;color:var(--pri2);letter-spacing:-.5px}
-.hg-out small{opacity:.65;font-weight:700;font-size:12px;letter-spacing:.5px}
-.hg-out.ok{background:var(--pri);}
+.hg-in input[readonly]{background:var(--dis);cursor:default}
+.hg-y input{background:#fff3b0;border-color:#e6b800;font-weight:800;font-size:18px;color:#5a4500}
+.hg-y .pf{color:#5a4500;opacity:.8}
+.hg-hj{display:flex;gap:12px;align-items:flex-end;margin-top:10px}
+.hg-uang{flex:1;min-width:0}
+.hg-camp{width:128px;flex:none}
+.hg-hj label{margin:0 0 4px}
+.hg-out{width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:16px 10px;border:2px solid #2fa84f;border-radius:16px;background:#dff5e3;color:#17803a;font:inherit;cursor:pointer;text-align:center}
+.hg-out b{font-size:clamp(28px,7vw,44px);font-weight:800;line-height:1.05;letter-spacing:-.5px;word-break:break-word}
+.hg-out small{opacity:.75;font-weight:700;font-size:12px;letter-spacing:.5px}
+.hg-out.ok{background:#2fa84f}
 .hg-out.ok b,.hg-out.ok small{color:#fff;opacity:1}
 .hg-opt{display:grid;grid-template-columns:repeat(3,1fr);gap:10px 12px;margin-top:14px;align-items:start}
 .hg-opt .chk{margin:0 0 6px;font-size:13px}
-.hg-form .hint2{text-align:center;margin-top:12px}
-.hg-box{max-width:640px;width:calc(100% - 24px);max-height:88vh;overflow:auto}
-.hg-st{border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 12px}
-.hg-st .g{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}
-.hg-st .g label{display:block;margin:0 0 4px;font-size:12px;font-weight:600}
-.hg-st .g .w{grid-column:1/-1}
-.hg-st .x{margin-top:10px}
-@media(max-width:560px){.hg-st .g{grid-template-columns:1fr}.hg-g3,.hg-opt{grid-template-columns:1fr 1fr}}
+.hg-sub{width:100%;margin-top:14px}
+.hg-form .msg{text-align:center}
+.hg-form .hint2{text-align:center;margin-top:10px}
+.hg-box{max-width:620px;width:calc(100% - 24px);max-height:88vh;overflow:auto}
+.hg-h{margin:14px 0 6px;font-size:13px}
+.hg-st{border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 6px}
+.hg-st label{display:block;margin:0 0 4px;font-size:12px;font-weight:600}
+.hg-st .g4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 10px}
+.hg-st .g3t{display:grid;grid-template-columns:90px 1fr 1fr;gap:8px 10px;align-items:center;font-size:13px}
+.hg-sr{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.hg-sr>input{flex:1;min-width:0}
+.hg-sr .chk{margin:0;white-space:nowrap}
+.hg-day{border:1px solid var(--line);border-radius:12px;margin-top:12px;padding:0 14px}
+.hg-day>summary{cursor:pointer;padding:12px 0;list-style:revert}
+.hg-day>summary span{opacity:.65;font-size:12px;margin-left:8px}
+.hg-day .tw{margin-bottom:12px}
+@media(max-width:560px){.hg-g3,.hg-opt{grid-template-columns:1fr 1fr}.hg-st .g4{grid-template-columns:1fr 1fr}.hg-camp{width:110px}}
