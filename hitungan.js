@@ -62,17 +62,16 @@ function hgApply() { // isi angka dari Acuan Hitung toko terpilih
 }
 $('#hgToko').onchange = hgApply;
 
-// ===== folder & tampilan =====
+// ===== tab Tiktok / Shopee (gaya sama seperti SPX / J&T / Cargo di COD Gagal) =====
 function hgOpen(pf) {
-  hgPf = pf; $('#hgHome').hidden = true; $('#hgBox').hidden = false; $('#hgTitle').textContent = 'Hitungan ' + HG_NAME[pf];
+  hgPf = pf; $$('#hgTabs .cftab').forEach(t => t.classList.toggle('on', t.dataset.hgpf === pf));
   const tt = pf === 'tiktok'; $('#hgForm').hidden = !tt; $('#hgSoon').hidden = tt;
   if (!tt) return;
   ['#hgUang', '#hgAp', '#hgAr', '#hgAj'].forEach(s => $(s).value = ''); ['#hgCa', '#hgCb', '#hgCc'].forEach(s => $(s).checked = false); ['#hgAW', '#hgBW', '#hgCW'].forEach(s => $(s).hidden = true);
   hgFillToko('');
 }
-window.renderHg = () => { hgPf = null; $('#hgBox').hidden = true; $('#hgHome').hidden = false };
+window.renderHg = () => hgOpen(hgPf || 'tiktok');
 $$('[data-hgpf]').forEach(b => b.onclick = () => hgOpen(b.dataset.hgpf));
-$('#hgBack').onclick = () => renderHg();
 
 // ===== edit Acuan Hitung (ikon pensil) =====
 const HG_F = [['admin', 'Biaya Admin (%)', 'dec'], ['ongkir', 'Biaya Ongkir (%)', 'dec'], ['aff', 'Affiliasi (%)', 'dec'], ['kemasan', 'Biaya Kemasan (Rp.)', 'int'], ['roi', 'ROI', 'dec']];

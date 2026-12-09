@@ -514,41 +514,27 @@
   </section>
   <!-- ADMIN > HITUNGAN (Owner) -->
   <section class="sec" id="hg">
-    <div class="card" id="hgHome">
-      <h3>Hitungan</h3>
-      <p class="hint">Pilih marketplace untuk membuka form hitungan harga jual.</p>
-      <div class="hg-folders">
-        <button type="button" class="hg-folder" data-hgpf="tiktok"><span>📁</span><b>Tiktok</b></button>
-        <button type="button" class="hg-folder" data-hgpf="shopee"><span>📁</span><b>Shopee</b></button>
-      </div>
-    </div>
-    <div class="card" id="hgBox" hidden>
-      <div class="hg-top"><button type="button" class="btn ghost sm" id="hgBack">← Kembali</button><h3 id="hgTitle">Hitungan Tiktok</h3></div>
-      <div id="hgSoon" class="empty" hidden>Form hitungan untuk marketplace ini belum dibuat.</div>
+    <div class="card">
+      <div class="cftabs" id="hgTabs"><button type="button" class="cftab on" data-hgpf="tiktok">Tiktok</button><button type="button" class="cftab" data-hgpf="shopee">Shopee</button></div>
+      <div id="hgSoon" class="empty" hidden>Form hitungan Shopee belum dibuat.</div>
       <div id="hgForm" class="hg-form">
-        <label>Nama Toko</label>
-        <div class="hg-row"><select id="hgToko"></select><button type="button" class="btn ghost hg-pen" id="hgPen" title="Edit Acuan Hitung" aria-label="Edit Acuan Hitung">✏️</button></div>
-        <label>Biaya Admin</label>
-        <div class="hg-in"><input id="hgAdmin" inputmode="decimal" autocomplete="off" placeholder="0"><span class="sf">%</span></div>
-        <label>Biaya Ongkir</label>
-        <div class="hg-in"><input id="hgOngkir" inputmode="decimal" autocomplete="off" placeholder="0"><span class="sf">%</span></div>
-        <label>Affiliasi</label>
-        <div class="hg-in"><input id="hgAff" inputmode="decimal" autocomplete="off" placeholder="0"><span class="sf">%</span></div>
-        <label>Biaya Kemasan</label>
-        <div class="hg-in"><span class="pf">Rp.</span><input id="hgKemasan" class="pl" inputmode="numeric" autocomplete="off" placeholder="0"></div>
-        <label>ROI</label>
-        <input id="hgRoi" inputmode="decimal" autocomplete="off" placeholder="0">
-        <label>Uang diinginkan</label>
-        <div class="hg-in"><span class="pf">Rp.</span><input id="hgUang" class="pl" inputmode="numeric" autocomplete="off" placeholder="0"></div>
-        <label>Harga Jual</label>
-        <button type="button" class="hg-out" id="hgOut" title="Klik untuk menyalin"><b id="hgOutV">-</b><small id="hgOutS">Klik untuk menyalin</small></button>
+        <div class="hg-g1">
+          <label>Nama Toko</label>
+          <div class="hg-row"><select id="hgToko"></select><button type="button" class="btn ghost hg-pen" id="hgPen" title="Edit Acuan Hitung" aria-label="Edit Acuan Hitung">✏️</button></div>
+        </div>
+        <div class="hg-g3">
+          <div><label>Biaya Admin</label><div class="hg-in"><input id="hgAdmin" inputmode="decimal" autocomplete="off" placeholder="0"><span class="sf">%</span></div></div>
+          <div><label>Biaya Ongkir</label><div class="hg-in"><input id="hgOngkir" inputmode="decimal" autocomplete="off" placeholder="0"><span class="sf">%</span></div></div>
+          <div><label>Affiliasi</label><div class="hg-in"><input id="hgAff" inputmode="decimal" autocomplete="off" placeholder="0"><span class="sf">%</span></div></div>
+          <div><label>Biaya Kemasan</label><div class="hg-in"><span class="pf">Rp.</span><input id="hgKemasan" class="pl" inputmode="numeric" autocomplete="off" placeholder="0"></div></div>
+          <div><label>ROI</label><div class="hg-in"><input id="hgRoi" inputmode="decimal" autocomplete="off" placeholder="0"></div></div>
+          <div><label>Uang diinginkan</label><div class="hg-in"><span class="pf">Rp.</span><input id="hgUang" class="pl" inputmode="numeric" autocomplete="off" placeholder="0"></div></div>
+        </div>
+        <button type="button" class="hg-out" id="hgOut" title="Klik untuk menyalin"><small>HARGA JUAL</small><b id="hgOutV">-</b><small id="hgOutS">Klik untuk menyalin</small></button>
         <div class="hg-opt">
-          <label class="chk"><input type="checkbox" id="hgCa"> Additional (%)</label>
-          <div class="hg-in" id="hgAW" hidden><input id="hgAp" inputmode="decimal" autocomplete="off" placeholder="Persen tambahan"><span class="sf">%</span></div>
-          <label class="chk"><input type="checkbox" id="hgCb"> Additional Rp.</label>
-          <div class="hg-in" id="hgBW" hidden><span class="pf">Rp.</span><input id="hgAr" class="pl" inputmode="numeric" autocomplete="off" placeholder="Rupiah tambahan"></div>
-          <label class="chk"><input type="checkbox" id="hgCc"> Adjustment</label>
-          <div class="hg-in" id="hgCW" hidden><span class="pf">Rp.</span><input id="hgAj" class="pl" inputmode="numeric" autocomplete="off" placeholder="Menggantikan Harga Jual"></div>
+          <div><label class="chk"><input type="checkbox" id="hgCa"> Additional (%)</label><div class="hg-in" id="hgAW" hidden><input id="hgAp" inputmode="decimal" autocomplete="off" placeholder="0"><span class="sf">%</span></div></div>
+          <div><label class="chk"><input type="checkbox" id="hgCb"> Additional Rp.</label><div class="hg-in" id="hgBW" hidden><span class="pf">Rp.</span><input id="hgAr" class="pl" inputmode="numeric" autocomplete="off" placeholder="0"></div></div>
+          <div><label class="chk"><input type="checkbox" id="hgCc"> Adjustment</label><div class="hg-in" id="hgCW" hidden><span class="pf">Rp.</span><input id="hgAj" class="pl" inputmode="numeric" autocomplete="off" placeholder="0"></div></div>
         </div>
         <div class="hint2" id="hgNote">Rumus Harga Jual masih sementara, menunggu logika final.</div>
       </div>
@@ -925,7 +911,7 @@
 <script src="script.js?v=98"></script>
 <script src="cod.js?v=38"></script>
 <script src="penjualan.js?v=4"></script>
-<script src="hitungan.js?v=1"></script>
+<script src="hitungan.js?v=2"></script>
 <script src="history.js?v=1"></script>
 <script src="profil.js?v=1"></script>
 <script src="pwa.js?v=1"></script>
