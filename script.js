@@ -92,6 +92,7 @@ const FIREBASE_CONFIG = FIREBASE_PROJECTS[PROJ];
 const SESS = 'pp_session_' + PROJ; // sesi login dipisah per project
 
 const recPids = r => r ? (r.pids && r.pids.length ? r.pids : r.pid ? [r.pid] : []) : []; // semua id foto sebuah rekaman Purchase (data lama: hanya pid)
+let hitData = null; // pengaturan menu Admin > Hitungan (Acuan Hitung per toko)
 let db = null, products = [], reqs = [], records = [], downloads = [], hlog = [], returns = [], rgoods = [], pstock = [], scans = [], codfail = [], cfData = null, photos = {}, admins = [], me = null; // me: {username, name} atau null (tamu)
 let scCache = null, scLim = {}; // Data Scanner: cache daftar baris & batas baris tampil per tanggal
 const sk = k => k === 'pp_session' ? SESS : k; // sesi login terpisah per project
@@ -109,7 +110,7 @@ function loadLocal() {
     { id: 'p2', name: 'Tas Kanvas', variants: [] }
   ];
   reqs = store.get('pp_requests', []); records = store.get('pp_records', []); photos = store.get('pp_photos', {});
-  admins = Object.values(store.get('pp_admins', {})); downloads = store.get('pp_downloads', []); hlog = store.get('pp_hlog', []); returns = store.get('pp_returns', []); rgoods = store.get('pp_rgoods', []); pstock = store.get('pp_pstock', []); scans = store.get('pp_scans', []); scCache = null; codfail = store.get('pp_codfail', []); cfData = store.get('pp_cfdata', null); rolesCfg = store.get('pp_roles', null);
+  admins = Object.values(store.get('pp_admins', {})); downloads = store.get('pp_downloads', []); hlog = store.get('pp_hlog', []); returns = store.get('pp_returns', []); rgoods = store.get('pp_rgoods', []); pstock = store.get('pp_pstock', []); scans = store.get('pp_scans', []); scCache = null; codfail = store.get('pp_codfail', []); cfData = store.get('pp_cfdata', null); rolesCfg = store.get('pp_roles', null); hitData = store.get('pp_hitung', null);
   [['requests', reqs], ['records', records], ['downloads', downloads], ['hlog', hlog], ['returns', returns], ['rgoods', rgoods], ['pstock', pstock], ['scans', scans], ['admins', admins]].forEach(([c, a]) => fixAdm(c, a, true));
 }
 // ---- nama admin diseragamkan: HURUF KAPITAL
@@ -128,7 +129,7 @@ function commit(ops = []) {
   if (!db) {
     const used = new Set([].concat(...records.map(recPids), ...hlog.map(h => h.pids || [])));
     Object.keys(photos).forEach(k => { if (!used.has(k)) delete photos[k] });
-    const ok = store.set('pp_products', products) && store.set('pp_requests', reqs) && store.set('pp_records', records) && store.set('pp_photos', photos) && store.set('pp_downloads', downloads) && store.set('pp_hlog', hlog) && store.set('pp_returns', returns) && store.set('pp_rgoods', rgoods) && store.set('pp_pstock', pstock) && store.set('pp_scans', scans) && store.set('pp_codfail', codfail) && store.set('pp_cfdata', cfData) && store.set('pp_roles', rolesCfg);
+    const ok = store.set('pp_products', products) && store.set('pp_requests', reqs) && store.set('pp_records', records) && store.set('pp_photos', photos) && store.set('pp_downloads', downloads) && store.set('pp_hlog', hlog) && store.set('pp_returns', returns) && store.set('pp_rgoods', rgoods) && store.set('pp_pstock', pstock) && store.set('pp_scans', scans) && store.set('pp_codfail', codfail) && store.set('pp_cfdata', cfData) && store.set('pp_roles', rolesCfg) && store.set('pp_hitung', hitData);
     if (!ok) loadLocal();
     return ok;
   }
@@ -259,14 +260,14 @@ function startSync() {
     on('pstock', (a, fc) => pstock = fixAdm('pstock', a, fc).sort((x, y) => y.ts - x.ts));
     on('scans', (a, fc) => { scans = fixAdm('scans', a, fc); scCache = null });
     on('codfail', a => codfail = a);
-    on('settings', a => { rolesCfg = a.find(x => x.id === 'roles') || null; cfData = a.find(x => x.id === 'cfdata') || null; const w = a.find(x => x.id === 'wa'); if (w && Array.isArray(w.nums)) { waNums = w.nums; store.set('pp_wa', waNums) } applyRole() });
+    on('settings', a => { rolesCfg = a.find(x => x.id === 'roles') || null; cfData = a.find(x => x.id === 'cfdata') || null; hitData = a.find(x => x.id === 'hitung') || null; const w = a.find(x => x.id === 'wa'); if (w && Array.isArray(w.nums)) { waNums = w.nums; store.set('pp_wa', waNums) } applyRole() });
     on('downloads', (a, fc) => downloads = fixAdm('downloads', a, fc).sort((x, y) => y.ts - x.ts));
     on('hlog', (a, fc) => hlog = fixAdm('hlog', a, fc).sort((x, y) => y.ts - x.ts));
   } catch (e) { db = null; loadLocal(); setSync('err'); refresh() }
 }
 
 /* ---------- menu & hamburger ---------- */
-const TT = { cf: ['COD Gagal', 'Scan retur COD gagal dan cocokkan dengan manifest ekspedisi'], pg: ['Pengajuan', 'Hari ini tampil di atas; hari sebelumnya masuk riwayat per bulan (ganti hari pukul 00.00 WIB)'], in: ['Input Barang Masuk', 'Catat barang yang diterima berdasarkan pengajuan'], pu: ['Purchase', 'Riwayat penerimaan barang'], rt: ['Input Retur', 'Form retur / pengembalian barang'], bd: ['Laporan Retur', 'Hasil input retur marketplace, bisa diedit'], rw: ['Riwayat', 'Riwayat edit & hapus; data lama bisa dipulihkan'], ow: ['Dashboard Khusus', 'Kontrol admin & analisa pemasaran (khusus pemilik)'], dl: ['Download', 'Riwayat export Excel / PDF, bisa difilter dan diexport gabungan'], pr: ['Database Produk', 'Input produk satuan / massal (SKU, varian, Barcode & QR) dan stok produk'], gd: ['Barang Gudang', 'Cek barang retur / cancel yang tersedia sebelum mengajukan lagi'], br: ['Barang Retur', 'Input barang retur; otomatis masuk ke Barang Gudang'], scn: ['Scan', 'Scan Barcode / QR lewat kamera; hasil masuk ke Data Scanner dan hanya terlihat oleh akun yang men-scan'], sc: ['Data Scanner', 'Upload data scan dari Excel (ekspedisi, resi, jam scan, PIC); hari ini tampil di atas, sebelumnya masuk riwayat'], dj: ['Data Penjualan', 'Upload data BigSeller (resi, produk, variasi, jumlah, jasa kirim, marketplace, toko); hanya Owner & Admin'] };
+const TT = { hg: ['Hitungan', 'Hitung harga jual per marketplace (Tiktok & Shopee)'], cf: ['COD Gagal', 'Scan retur COD gagal dan cocokkan dengan manifest ekspedisi'], pg: ['Pengajuan', 'Hari ini tampil di atas; hari sebelumnya masuk riwayat per bulan (ganti hari pukul 00.00 WIB)'], in: ['Input Barang Masuk', 'Catat barang yang diterima berdasarkan pengajuan'], pu: ['Purchase', 'Riwayat penerimaan barang'], rt: ['Input Retur', 'Form retur / pengembalian barang'], bd: ['Laporan Retur', 'Hasil input retur marketplace, bisa diedit'], rw: ['Riwayat', 'Riwayat edit & hapus; data lama bisa dipulihkan'], ow: ['Dashboard Khusus', 'Kontrol admin & analisa pemasaran (khusus pemilik)'], dl: ['Download', 'Riwayat export Excel / PDF, bisa difilter dan diexport gabungan'], pr: ['Database Produk', 'Input produk satuan / massal (SKU, varian, Barcode & QR) dan stok produk'], gd: ['Barang Gudang', 'Cek barang retur / cancel yang tersedia sebelum mengajukan lagi'], br: ['Barang Retur', 'Input barang retur; otomatis masuk ke Barang Gudang'], scn: ['Scan', 'Scan Barcode / QR lewat kamera; hasil masuk ke Data Scanner dan hanya terlihat oleh akun yang men-scan'], sc: ['Data Scanner', 'Upload data scan dari Excel (ekspedisi, resi, jam scan, PIC); hari ini tampil di atas, sebelumnya masuk riwayat'], dj: ['Data Penjualan', 'Upload data BigSeller (resi, produk, variasi, jumlah, jasa kirim, marketplace, toko); hanya Owner & Admin'] };
 function go(t) {
   if (!can(t)) { t = firstPage(); if (!t) return }
   $$('nav button[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === t));
@@ -276,6 +277,7 @@ function go(t) {
   if (t === 'pu') renderTable();
   if (t === 'dl') renderDl();
   if (t === 'ow') renderOw();
+  if (t === 'hg' && window.renderHg) renderHg();
   if (t === 'rw') renderRw();
   if (t === 'bd') renderBd();
   if (t === 'sc') { renderSc(); if (window.djEnsure) djEnsure() }
@@ -3050,13 +3052,13 @@ $('#scXls').onclick = () => {
 
 /* ---------- ROLE & HAK AKSES ---------- */
 const ROLES = ['Admin', 'Gudang', 'Picker', 'Packing', 'Owner', 'Retur', 'Tamu']; // Tamu = masuk tanpa akun
-const PAGES = { pg: 'Pengajuan', in: 'Input Barang Masuk', pu: 'Purchase', dl: 'Download', rw: 'Riwayat', pr: 'Database Produk', gd: 'Barang Gudang', rt: 'Input Retur', bd: 'Laporan Retur', br: 'Barang Retur', scn: 'Scan (Packing)', sc: 'Data Scanner', dj: 'Data Penjualan', cf: 'COD Gagal', ow: 'Dashboard Khusus (gembok)' };
+const PAGES = { pg: 'Pengajuan', in: 'Input Barang Masuk', pu: 'Purchase', dl: 'Download', rw: 'Riwayat', pr: 'Database Produk', gd: 'Barang Gudang', rt: 'Input Retur', bd: 'Laporan Retur', br: 'Barang Retur', scn: 'Scan (Packing)', sc: 'Data Scanner', dj: 'Data Penjualan', cf: 'COD Gagal', ow: 'Dashboard Khusus (gembok)', hg: 'Admin › Hitungan' };
 const DEF_PERMS = {
   Admin: ['pg', 'in', 'pu', 'dl', 'rw', 'pr', 'gd', 'rt', 'bd', 'br', 'cf', 'dj', 'ow'],
   Gudang: ['in', 'pu', 'pr', 'gd'],
   Picker: ['pg', 'gd'],
   Packing: ['pu', 'gd', 'scn', 'sc'],
-  Owner: ['pg', 'in', 'pu', 'dl', 'rw', 'pr', 'gd', 'rt', 'bd', 'br', 'cf', 'scn', 'sc', 'dj', 'ow'],
+  Owner: ['pg', 'in', 'pu', 'dl', 'rw', 'pr', 'gd', 'rt', 'bd', 'br', 'cf', 'scn', 'sc', 'dj', 'ow', 'hg'],
   Retur: ['rt', 'bd', 'br', 'cf', 'gd'],
   Tamu: ['pg', 'in', 'pu', 'dl', 'rw', 'pr', 'gd']
 };
