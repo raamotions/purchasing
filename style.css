@@ -594,7 +594,7 @@ td.cfket{text-align:center;width:48px;padding-left:6px;padding-right:6px}
 .hg-h{margin:14px 0 6px;font-size:13px}
 .hg-st{border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 6px}
 .hg-st label{display:block;margin:0 0 4px;font-size:12px;font-weight:600}
-.hg-st .g4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 10px}
+.hg-st .g4{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 10px}
 .hg-st .g3t{display:grid;grid-template-columns:90px 1fr 1fr;gap:8px 10px;align-items:center;font-size:13px}
 .hg-sr{display:flex;align-items:center;gap:10px;margin-bottom:8px}
 .hg-sr>input{flex:1;min-width:0}

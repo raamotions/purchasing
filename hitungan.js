@@ -3,11 +3,11 @@
 let hgPf = null, hgDraft = null, hgP = null, hgShown = 7;
 const HG_NAME = { tiktok: 'Tiktok', shopee: 'Shopee' };
 const HG_DEF = {
-  admin: 8, ongkir: 7.5, aff: 8, kemasan: 1250,
+  admin: 8, ongkir: 7.5, aff: 8, kemasan: 1250, gx: 3.5, pph: 0.5,
   tiers: [{ max: 1, nc: 3000, cb: 3200 }, { max: 2, nc: 3200, cb: 3500 }, { max: 3, nc: 5000, cb: 5300 }, { max: 4, nc: 7000, cb: 7500 }, { max: 5, nc: 7000, cb: 7500 }],
   stores: ['SUKSES ACC MOTORSHOP (SUKSES ACC1)', 'SUKSES AKSESORIS MOTOR', 'SHINESANZ SHOP', 'PUSAT VARIASI MOTOR', 'JFM MOTOR'].map((n, i) => ({ id: 'st' + (i + 1), name: n, cb: false }))
 };
-const hgCfg = pf => { const c = hitData && hitData[pf]; return c && c.tiers ? c : JSON.parse(JSON.stringify(HG_DEF)) };
+const hgCfg = pf => { const c = hitData && hitData[pf]; return Object.assign({ gx: HG_DEF.gx, pph: HG_DEF.pph }, c && c.tiers ? c : JSON.parse(JSON.stringify(HG_DEF))) };
 const hgDec = v => { const n = parseFloat(String(v == null ? '' : v).replace(',', '.')); return isFinite(n) && n > 0 ? n : 0 };
 const hgInt = v => parseInt(String(v == null ? '' : v).replace(/\D/g, ''), 10) || 0;
 const hgRp = n => 'Rp ' + Math.round(n).toLocaleString('id-ID');
@@ -25,24 +25,28 @@ function hgKirim() {
   return st && st.cb ? t.cb : t.nc;
 }
 
-// ===== LOGIKA HARGA JUAL (SEMENTARA, ganti dengan rumus final) =====
-// Anggapan sementara: admin, ongkir, affiliasi, campaign, dan iklan (100 / ROI) adalah % dari harga jual;
-// harga = (uang diinginkan + kemasan + pengiriman) / (1 - total %).
-function hgBase(p) {
-  const pot = p.admin + p.ongkir + p.aff + p.camp + (p.roi > 0 ? 100 / p.roi : 0), d = 1 - pot / 100;
-  if (d <= 0) return null;
-  return (p.uang + p.kemasan + p.kirim) / d;
-}
-// ====================================================================
+// ===== LOGIKA HARGA JUAL (mengikuti Detail Penyelesaian Pembayaran TikTok) =====
+// Semua biaya persen TikTok dihitung dari "Total Pendapatan" (harga setelah diskon penjual), jadi:
+//   Uang Diinginkan (bersih) = Harga - Harga x (Admin + Ongkir + Affiliasi + Growth Xtra + PPh 22 + 100/ROI)% - Kemasan - Pengiriman
+//   Harga (setelah diskon) = (Uang + Kemasan + Pengiriman) / (1 - total %)
+// Campaign: harga tayang dinaikkan = Harga / (1 - Campaign%), TikTok memotong Campaign% lagi => kembali ke Harga (biaya tetap dihitung dari Harga).
+// Ongkir 7,5% (komisi dinamis) sengaja tidak dibatasi Rp60.000 agar ada selisih aman.
 function hgCalc() {
   const k = hgKirim(); if (k === null) return { err: 'Berat di atas 5 Kg' };
-  const p = { admin: hgDec($('#hgAdmin').value), ongkir: hgDec($('#hgOngkir').value), aff: hgDec($('#hgAff').value), camp: hgDec($('#hgCamp').value), roi: hgDec($('#hgRoi').value), kemasan: hgInt($('#hgKemasan').value), uang: hgInt($('#hgUang').value), kirim: k };
-  let v = hgBase(p); if (v === null) return { err: 'Total biaya melebihi 100%' };
-  if (!p.uang && !($('#hgCc').checked && $('#hgAj').value.trim())) return { v: 0, p }; // belum isi Uang Diinginkan
-  if ($('#hgCa').checked) v += v * hgDec($('#hgAp').value) / 100;
-  if ($('#hgCb').checked) v += hgInt($('#hgAr').value);
-  if ($('#hgCc').checked && $('#hgAj').value.trim()) v = hgInt($('#hgAj').value); // Adjustment menggantikan Harga Jual
-  return { v: Math.ceil(v - 1e-9), p };
+  const c = hgCfg(hgPf);
+  const p = { admin: hgDec($('#hgAdmin').value), ongkir: hgDec($('#hgOngkir').value), aff: hgDec($('#hgAff').value), camp: hgDec($('#hgCamp').value), roi: hgDec($('#hgRoi').value), kemasan: hgInt($('#hgKemasan').value), uang: hgInt($('#hgUang').value), kirim: k, gx: hgDec(c.gx), pph: hgDec(c.pph) };
+  if (p.camp >= 100) return { err: 'Campaign harus di bawah 100%' };
+  const pct = p.admin + p.ongkir + p.aff + p.gx + p.pph + (p.roi > 0 ? 100 / p.roi : 0), d = 1 - pct / 100;
+  if (d <= 0) return { err: 'Total biaya melebihi 100%' };
+  const adj = $('#hgCc').checked && $('#hgAj').value.trim();
+  if (!p.uang && !adj) return { v: 0, p };
+  let L = (p.uang + p.kemasan + p.kirim) / d / (1 - p.camp / 100); // harga tayang
+  if ($('#hgCa').checked) L += L * hgDec($('#hgAp').value) / 100;
+  if ($('#hgCb').checked) L += hgInt($('#hgAr').value);
+  if (adj) L = hgInt($('#hgAj').value); // Adjustment menggantikan Harga Jual
+  L = Math.ceil(L - 1e-9);
+  const hd = Math.round(L * (1 - p.camp / 100)); // harga setelah diskon Campaign = Total Pendapatan di TikTok
+  return { v: L, hd, net: Math.round(hd - hd * pct / 100 - p.kemasan - p.kirim), p };
 }
 let hgVal = 0, hgTm = null;
 function hgShow() {
@@ -51,6 +55,7 @@ function hgShow() {
   const r = hgCalc(), o = $('#hgOut');
   hgVal = r.v || 0; $('#hgOutV').textContent = r.err ? r.err : hgVal ? hgRp(hgVal) : '-';
   $('#hgOutS').textContent = r.err ? 'Periksa angka' : 'Klik untuk menyalin'; o.classList.remove('ok');
+  $('#hgEst').textContent = r.v ? (r.p.camp ? 'Setelah diskon Campaign ' + String(r.p.camp).replace('.', ',') + '%: ' + hgRp(r.hd) + ' · ' : '') + 'Estimasi bersih: ' + hgRp(r.net) : '';
 }
 $('#hgOut').onclick = async () => {
   if (!hgVal) return;
@@ -106,7 +111,7 @@ $('#hgSubmit').onclick = () => {
   if (r.err) return msg('#hgMsg', r.err + '.');
   if (!r.v) return msg('#hgMsg', 'Isi Uang Diinginkan.');
   const mode = $('#hgCa').checked ? 'pct' : $('#hgCb').checked ? 'rp' : $('#hgCc').checked && $('#hgAj').value.trim() ? 'adj' : '', val = mode === 'pct' ? hgDec($('#hgAp').value) : mode === 'rp' ? hgInt($('#hgAr').value) : mode === 'adj' ? hgInt($('#hgAj').value) : 0;
-  const rec = { id: uid(), ts: Date.now(), pf: hgPf, toko: st.name, cb: !!st.cb, prod: hgP.name, vn: vs.length ? vs[+vi].n : '', kg: hgDec($('#hgKg').value), admin: r.p.admin, ongkir: r.p.ongkir, aff: r.p.aff, kemasan: r.p.kemasan, kirim: r.p.kirim, roi: r.p.roi, camp: r.p.camp, uang: r.p.uang, mode, val, harga: r.v, by: me ? me.name : '' };
+  const rec = { id: uid(), ts: Date.now(), pf: hgPf, toko: st.name, cb: !!st.cb, prod: hgP.name, vn: vs.length ? vs[+vi].n : '', kg: hgDec($('#hgKg').value), admin: r.p.admin, ongkir: r.p.ongkir, aff: r.p.aff, kemasan: r.p.kemasan, kirim: r.p.kirim, roi: r.p.roi, camp: r.p.camp, gx: r.p.gx, pph: r.p.pph, uang: r.p.uang, mode, val, harga: r.v, hd: r.hd, net: r.net, by: me ? me.name : '' };
   hitRecs.unshift(rec);
   if (!commit([['hitrec', 'set', rec]])) { hitRecs.shift(); return msg('#hgMsg', 'Penyimpanan penuh.') }
   const keep = $('#hgToko').value;
@@ -141,7 +146,7 @@ $('#hgHist').onclick = e => {
 
 // ===== edit Acuan Hitung (ikon pensil) =====
 function hgmDraw() {
-  const d = hgDraft, F = [['admin', 'Admin (%)', 'dec'], ['ongkir', 'Ongkir (%)', 'dec'], ['aff', 'Affiliasi (%)', 'dec'], ['kemasan', 'Kemasan (Rp.)', 'int']];
+  const d = hgDraft, F = [['admin', 'Admin (%)', 'dec'], ['ongkir', 'Ongkir (%)', 'dec'], ['aff', 'Affiliasi (%)', 'dec'], ['kemasan', 'Kemasan (Rp.)', 'int'], ['gx', 'Growth Xtra (%)', 'dec'], ['pph', 'PPh 22 (%)', 'dec']];
   $('#hgmList').innerHTML = `<h4 class="hg-h">Biaya</h4><div class="hg-st"><div class="g4">${F.map(([k, l, t]) => `<div><label>${l}</label><input data-c="${k}" data-t="${t}" inputmode="${t === 'int' ? 'numeric' : 'decimal'}" value="${hgNum(d[k], t === 'int')}" autocomplete="off"></div>`).join('')}</div></div>
     <h4 class="hg-h">Pengiriman per berat (Rp.)</h4><div class="hg-st"><div class="g3t"><b>Berat</b><b>Non Cashback</b><b>Cashback</b>${d.tiers.map((t, i) => `<span>${i ? d.tiers[i - 1].max : 0} – ${t.max} Kg</span><input data-ti="${i}" data-tk="nc" data-t="int" inputmode="numeric" value="${hgNum(t.nc, true)}"><input data-ti="${i}" data-tk="cb" data-t="int" inputmode="numeric" value="${hgNum(t.cb, true)}">`).join('')}</div></div>
     <h4 class="hg-h">Toko</h4><div class="hg-st">${d.stores.map((s, i) => `<div class="hg-sr" data-i="${i}"><input data-sn="1" value="${esc(s.name)}" placeholder="Nama toko" autocomplete="off"><label class="chk"><input type="checkbox" data-sc="1"${s.cb ? ' checked' : ''}> Cashback</label><button type="button" class="btn ghost sm" data-hgdel="${i}">✕</button></div>`).join('') || '<div class="empty">Belum ada toko.</div>'}<button type="button" class="btn ghost sm" id="hgmAdd" style="margin-top:8px">+ Tambah Toko</button></div>`;
