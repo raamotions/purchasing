@@ -15,7 +15,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Online - Eko</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%F0%9F%9B%8D%EF%B8%8F%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=74">
+<link rel="stylesheet" href="style.css?v=76">
 <link rel="stylesheet" href="theme.css?v=3">
 <script>try{var _t=localStorage.getItem("ui_theme");if(_t)document.documentElement.setAttribute("data-theme",_t);document.documentElement.setAttribute("data-anim",localStorage.getItem("ui_anim")==="0"?"off":"on")}catch(e){}</script>
 </head>
@@ -532,10 +532,10 @@
           <div><label>Affiliasi</label><div class="hg-in"><input id="hgAff" inputmode="decimal" autocomplete="off" placeholder="0"><span class="sf">%</span></div></div>
           <div><label>Biaya Kemasan</label><div class="hg-in"><span class="pf">Rp.</span><input id="hgKemasan" class="hgpl" inputmode="numeric" autocomplete="off" placeholder="0"></div></div>
           <div><label id="hgKirimL">Pengiriman</label><div class="hg-in"><span class="pf">Rp.</span><input id="hgKirim" class="hgpl" inputmode="numeric" autocomplete="off" readonly tabindex="-1" placeholder="0"></div></div>
-          <div class="sp-only"><label>Minim Beli</label><div class="hg-in"><input id="hgMin" inputmode="numeric" autocomplete="off" placeholder="1"></div></div>
           <div><label>ROI</label><div class="hg-in"><input id="hgRoi" inputmode="decimal" autocomplete="off" placeholder="0"></div></div>
         </div>
         <div class="hg-hj">
+          <div class="hg-min"><label>Minimum Pemesanan</label><div class="hg-in hg-y"><input id="hgMin" inputmode="numeric" autocomplete="off" value="1" placeholder="1"></div></div>
           <div class="hg-uang"><label>Uang Diinginkan</label><div class="hg-in hg-y"><span class="pf">Rp.</span><input id="hgUang" class="hgpl" inputmode="numeric" autocomplete="off" placeholder="0"></div></div>
           <div class="hg-camp"><label>Campaign</label><div class="hg-in"><input id="hgCamp" inputmode="decimal" autocomplete="off" placeholder="0"><span class="sf">%</span></div></div>
         </div>
@@ -936,7 +936,7 @@
 <script src="script.js?v=101"></script>
 <script src="cod.js?v=38"></script>
 <script src="penjualan.js?v=4"></script>
-<script src="hitungan.js?v=8"></script>
+<script src="hitungan.js?v=10"></script>
 <script src="history.js?v=1"></script>
 <script src="profil.js?v=1"></script>
 <script src="pwa.js?v=1"></script>

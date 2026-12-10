@@ -30,7 +30,7 @@ const hgNum = (v, int) => v ? (int ? Number(v).toLocaleString('id-ID') : String(
 // hanya angka: desimal (persen / ROI / Kg) atau bulat berformat ribuan (rupiah)
 const hgSanDec = el => { let v = el.value.replace(',', '.').replace(/[^\d.]/g, ''); const i = v.indexOf('.'); if (i >= 0) v = v.slice(0, i + 1) + v.slice(i + 1).replace(/\./g, ''); if (v !== el.value) el.value = v };
 const hgSanInt = el => { const d = el.value.replace(/\D/g, '').replace(/^0+(?=\d)/, ''), f = d ? Number(d).toLocaleString('id-ID') : ''; if (f !== el.value) el.value = f };
-const HG_DEC = ['#hgAdmin', '#hgOngkir', '#hgAff', '#hgCashP', '#hgRoi', '#hgAp', '#hgKg', '#hgCamp'], HG_INT = ['#hgKemasan', '#hgKirim', '#hgMin', '#hgUang', '#hgAr', '#hgAj'];
+const HG_DEC = ['#hgAdmin', '#hgOngkir', '#hgAff', '#hgCashP', '#hgRoi', '#hgAp', '#hgKg', '#hgCamp'], HG_INT = ['#hgKemasan', '#hgKirim', '#hgUang', '#hgAr', '#hgAj'];
 const hgStore = () => hgCfg(hgPf).stores.find(t => t.id === $('#hgToko').value) || null;
 
 // ongkos kirim dari berat (Kg) + toko Cashback / Non Cashback; null = berat di luar acuan
@@ -42,16 +42,17 @@ function hgKirim() {
 
 // ===== LOGIKA HARGA JUAL =====
 // TIKTOK (mengikuti Detail Penyelesaian Pembayaran TikTok): semua biaya persen dihitung dari "Total Pendapatan" (harga setelah diskon penjual):
-//   Harga (setelah diskon) = (Uang + Kemasan + Pengiriman) / (1 - total %), total % = Admin + Ongkir + Affiliasi + Growth Xtra + PPh 22 + 100/ROI
+//   Harga per pcs = (Uang x Minimum Pemesanan + Kemasan + Pengiriman) / (1 - total %) / Minimum Pemesanan, total % = Admin + Ongkir + Affiliasi + Growth Xtra + PPh 22 + 100/ROI
 // SHOPEE (sama dengan Excel HARGA NORMAL UP ROI): total % = Admin + Ongkir + Cashback + Affiliasi (+ 100/ROI bila diisi)
-//   Harga per pcs = (Uang x Minim + Kemasan + Pengiriman) / (1 - total %) / Minim
+//   Harga per pcs = (Uang x Minimum Pemesanan + Kemasan + Pengiriman) / (1 - total %) / Minimum Pemesanan
 // Campaign: harga tayang = Harga / (1 - Campaign%); platform memotong Campaign% lagi => kembali ke Harga (biaya tetap dihitung dari Harga).
 // Additional (% / Rp.) menambah Uang Diinginkan; Adjustment menggantikan Harga Jual.
 // Ongkir tidak dibatasi (TikTok maks Rp60.000, Shopee maks Rp20.000) agar ada selisih aman.
 function hgCalc() {
   const sp = hgPf === 'shopee', k = sp ? hgInt($('#hgKirim').value) : hgKirim(); if (k === null) return { err: 'Berat di atas 5 Kg' };
+  if (hgInt($('#hgMin').value) < 1) return { err: 'Minimum Pemesanan minimal 1' };
   const c = hgCfg(hgPf);
-  const p = { admin: hgDec($('#hgAdmin').value), ongkir: hgDec($('#hgOngkir').value), cash: sp ? hgDec($('#hgCashP').value) : 0, aff: hgDec($('#hgAff').value), camp: hgDec($('#hgCamp').value), roi: hgDec($('#hgRoi').value), kemasan: hgInt($('#hgKemasan').value), uang: hgInt($('#hgUang').value), kirim: k, minim: sp ? Math.max(1, hgInt($('#hgMin').value) || 1) : 1, gx: sp ? 0 : hgDec(c.gx), pph: sp ? 0 : hgDec(c.pph) };
+  const p = { admin: hgDec($('#hgAdmin').value), ongkir: hgDec($('#hgOngkir').value), cash: sp ? hgDec($('#hgCashP').value) : 0, aff: hgDec($('#hgAff').value), camp: hgDec($('#hgCamp').value), roi: hgDec($('#hgRoi').value), kemasan: hgInt($('#hgKemasan').value), uang: hgInt($('#hgUang').value), kirim: k, minim: hgInt($('#hgMin').value), gx: sp ? 0 : hgDec(c.gx), pph: sp ? 0 : hgDec(c.pph) };
   if (p.camp >= 100) return { err: 'Campaign harus di bawah 100%' };
   const pct = p.admin + p.ongkir + p.cash + p.aff + p.gx + p.pph + (p.roi > 0 ? 100 / p.roi : 0), d = 1 - pct / 100;
   if (d <= 0) return { err: 'Total biaya melebihi 100%' };
@@ -61,6 +62,7 @@ function hgCalc() {
   if ($('#hgCa').checked) u += u * hgDec($('#hgAp').value) / 100;
   if ($('#hgCb').checked) u += hgInt($('#hgAr').value);
   p.ue = Math.round(u);
+  // Uang x Minimum Pemesanan dulu, lalu logika biasa; hasil Harga Jual dibagi Minimum Pemesanan (harga per pcs)
   let L = (u * p.minim + p.kemasan + p.kirim) / d / p.minim / (1 - p.camp / 100); // harga tayang per pcs
   if (adj) L = hgInt($('#hgAj').value);
   L = Math.ceil(L - 1e-9);
@@ -83,6 +85,9 @@ $('#hgOut').onclick = async () => {
 };
 HG_DEC.forEach(s => $(s).addEventListener('input', e => { hgSanDec(e.target); if (e.target.id === 'hgCamp') hgModeCheck(); hgShow() }));
 HG_INT.forEach(s => $(s).addEventListener('input', e => { hgSanInt(e.target); hgShow() }));
+// Minimum Pemesanan (Tiktok & Shopee): hanya angka, tidak boleh 0; kembali ke 1 bila dikosongkan
+$('#hgMin').addEventListener('input', e => { hgSanInt(e.target); if (!hgInt(e.target.value)) e.target.value = ''; hgShow() });
+$('#hgMin').addEventListener('blur', e => { if (!hgInt(e.target.value)) { e.target.value = '1'; hgShow() } });
 // Additional (%), Additional Rp., Adjustment: hanya boleh satu
 const HG_OPT = [['#hgCa', '#hgAW', '#hgAp'], ['#hgCb', '#hgBW', '#hgAr'], ['#hgCc', '#hgCW', '#hgAj']];
 HG_OPT.forEach(([c, w, i]) => $(c).onchange = () => {
@@ -121,8 +126,8 @@ function hgOpen(pf) {
   hgPf = pf; $$('#hgTabs .cftab').forEach(t => t.classList.toggle('on', t.dataset.hgpf === pf));
   const sp = pf === 'shopee'; $('#hgForm').classList.toggle('sp', sp); $('#hgKirim').readOnly = !sp; $('#hgKirim').tabIndex = sp ? 0 : -1;
   $('#hgNote').textContent = sp ? 'Persen mengikuti ukuran toko (Kecil/Besar) dan aturannya di ✏️. Saat Campaign diisi, Ongkir dan Affiliasi memakai angka Campaign.' : 'Biaya dihitung dari Total Pendapatan TikTok (setelah diskon penjual). Growth Xtra dan PPh 22 diatur di ✏️.';
-  ['#hgUang', '#hgAp', '#hgAr', '#hgAj', '#hgKg', '#hgCamp', '#hgRoi', '#hgKirim', '#hgMin', '#hgCashP'].forEach(x => $(x).value = ''); HG_OPT.forEach(([c, w]) => { $(c).checked = false; $(w).hidden = true });
-  hgMode = 'normal'; hgSearch.reset(); msg('#hgMsg', ''); hgFillToko(''); hgFillBiaya(); hgShow(); hgShown = 7; hgHist();
+  ['#hgUang', '#hgAp', '#hgAr', '#hgAj', '#hgKg', '#hgCamp', '#hgRoi', '#hgKirim', '#hgCashP'].forEach(x => $(x).value = ''); HG_OPT.forEach(([c, w]) => { $(c).checked = false; $(w).hidden = true });
+  $('#hgMin').value = '1'; hgMode = 'normal'; hgSearch.reset(); msg('#hgMsg', ''); hgFillToko(''); hgFillBiaya(); hgShow(); hgShown = 7; hgHist();
 }
 window.renderHg = () => hgOpen(hgPf || 'tiktok');
 $$('[data-hgpf]').forEach(b => b.onclick = () => hgOpen(b.dataset.hgpf));
@@ -142,8 +147,8 @@ $('#hgSubmit').onclick = () => {
   hitRecs.unshift(rec);
   if (!commit([['hitrec', 'set', rec]])) { hitRecs.shift(); return msg('#hgMsg', 'Penyimpanan penuh.') }
   const keep = $('#hgToko').value;
-  ['#hgUang', '#hgAp', '#hgAr', '#hgAj', '#hgKg', '#hgCamp', '#hgMin', '#hgKirim'].forEach(s => $(s).value = ''); HG_OPT.forEach(([c, w]) => { $(c).checked = false; $(w).hidden = true });
-  hgMode = 'normal'; hgSearch.reset(); hgFillBiaya(); hgShow(); hgHist(); msg('#hgMsg', 'Tersimpan ke riwayat.', true);
+  ['#hgUang', '#hgAp', '#hgAr', '#hgAj', '#hgKg', '#hgCamp', '#hgKirim'].forEach(s => $(s).value = ''); HG_OPT.forEach(([c, w]) => { $(c).checked = false; $(w).hidden = true });
+  $('#hgMin').value = '1'; hgMode = 'normal'; hgSearch.reset(); hgFillBiaya(); hgShow(); hgHist(); msg('#hgMsg', 'Tersimpan ke riwayat.', true);
 };
 
 // ===== riwayat (grup harian) =====

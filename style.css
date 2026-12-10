@@ -621,3 +621,10 @@ td.cfket{text-align:center;width:48px;padding-left:6px;padding-right:6px}
 .hg-sr{flex-wrap:wrap}
 .hg-sr>input{flex:1 1 250px}
 @media(max-width:560px){.hg-form.sp .hg-g3{grid-template-columns:1fr 1fr}.hg-rt{min-width:520px}.hg-st.sc{overflow-x:auto}}
+
+/* Hitungan: Minimum Pemesanan (Tiktok) */
+.hg-form .tt-only{display:block}
+.hg-form.sp .tt-only{display:none}
+.hg-min{width:140px;flex:none}
+.hg-min input{text-align:center;padding-right:10px}
+@media(max-width:560px){.hg-hj{flex-wrap:wrap}.hg-uang{flex:1 1 100%}.hg-min{flex:1;width:auto}}
