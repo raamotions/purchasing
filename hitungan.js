@@ -40,9 +40,11 @@ function hgCalc() {
   if (d <= 0) return { err: 'Total biaya melebihi 100%' };
   const adj = $('#hgCc').checked && $('#hgAj').value.trim();
   if (!p.uang && !adj) return { v: 0, p };
-  let L = (p.uang + p.kemasan + p.kirim) / d / (1 - p.camp / 100); // harga tayang
-  if ($('#hgCa').checked) L += L * hgDec($('#hgAp').value) / 100;
-  if ($('#hgCb').checked) L += hgInt($('#hgAr').value);
+  let u = p.uang; // Additional (% / Rp.) menambah Uang Diinginkan, bukan Harga Jual
+  if ($('#hgCa').checked) u += u * hgDec($('#hgAp').value) / 100;
+  if ($('#hgCb').checked) u += hgInt($('#hgAr').value);
+  p.ue = Math.round(u);
+  let L = (u + p.kemasan + p.kirim) / d / (1 - p.camp / 100); // harga tayang
   if (adj) L = hgInt($('#hgAj').value); // Adjustment menggantikan Harga Jual
   L = Math.ceil(L - 1e-9);
   const hd = Math.round(L * (1 - p.camp / 100)); // harga setelah diskon Campaign = Total Pendapatan di TikTok
@@ -111,7 +113,7 @@ $('#hgSubmit').onclick = () => {
   if (r.err) return msg('#hgMsg', r.err + '.');
   if (!r.v) return msg('#hgMsg', 'Isi Uang Diinginkan.');
   const mode = $('#hgCa').checked ? 'pct' : $('#hgCb').checked ? 'rp' : $('#hgCc').checked && $('#hgAj').value.trim() ? 'adj' : '', val = mode === 'pct' ? hgDec($('#hgAp').value) : mode === 'rp' ? hgInt($('#hgAr').value) : mode === 'adj' ? hgInt($('#hgAj').value) : 0;
-  const rec = { id: uid(), ts: Date.now(), pf: hgPf, toko: st.name, cb: !!st.cb, prod: hgP.name, vn: vs.length ? vs[+vi].n : '', kg: hgDec($('#hgKg').value), admin: r.p.admin, ongkir: r.p.ongkir, aff: r.p.aff, kemasan: r.p.kemasan, kirim: r.p.kirim, roi: r.p.roi, camp: r.p.camp, gx: r.p.gx, pph: r.p.pph, uang: r.p.uang, mode, val, harga: r.v, hd: r.hd, net: r.net, by: me ? me.name : '' };
+  const rec = { id: uid(), ts: Date.now(), pf: hgPf, toko: st.name, cb: !!st.cb, prod: hgP.name, vn: vs.length ? vs[+vi].n : '', kg: hgDec($('#hgKg').value), admin: r.p.admin, ongkir: r.p.ongkir, aff: r.p.aff, kemasan: r.p.kemasan, kirim: r.p.kirim, roi: r.p.roi, camp: r.p.camp, gx: r.p.gx, pph: r.p.pph, uang: r.p.uang, ue: r.p.ue, mode, val, harga: r.v, hd: r.hd, net: r.net, by: me ? me.name : '' };
   hitRecs.unshift(rec);
   if (!commit([['hitrec', 'set', rec]])) { hitRecs.shift(); return msg('#hgMsg', 'Penyimpanan penuh.') }
   const keep = $('#hgToko').value;
@@ -132,7 +134,7 @@ window.hgHist = () => {
   box.innerHTML = V.map(d => `<details class="hg-day" data-d="${d}"${d === today || hgOpenDays.has(d) || q ? ' open' : ''}><summary><b>${dayLbl(d)}${d === today ? ' (Hari ini)' : ''}</b> <span>${g.get(d).length} hitungan</span></summary>
     <div class="tw"><table style="min-width:760px"><thead><tr><th>Jam</th><th>Toko</th><th>Nama Barang</th><th>Kg</th><th>Pengiriman</th><th>Uang Diinginkan</th><th>Harga Jual</th><th>Oleh</th><th></th></tr></thead><tbody>${g.get(d).map(r => `<tr>
       <td class="nw">${new Date(r.ts + 25200000).toISOString().slice(11, 16)}</td><td>${esc(r.toko)}${r.cb ? ' <small>(CB)</small>' : ''}</td><td><b>${esc(r.prod)}</b>${r.vn ? '<br><small>' + esc(r.vn) + '</small>' : ''}</td>
-      <td>${String(r.kg).replace('.', ',')}</td><td class="nw">${hgRp(r.kirim)}</td><td class="nw">${hgRp(r.uang)}</td><td class="nw"><b>${hgRp(r.harga)}</b></td><td>${r.by ? esc(r.by) : '-'}</td>
+      <td>${String(r.kg).replace('.', ',')}</td><td class="nw">${hgRp(r.kirim)}</td><td class="nw">${hgRp(r.ue || r.uang)}</td><td class="nw"><b>${hgRp(r.harga)}</b></td><td>${r.by ? esc(r.by) : '-'}</td>
       <td><button class="btn ghost sm" data-hgdel="${esc(r.id)}" type="button">Hapus</button></td></tr>`).join('')}</tbody></table></div></details>`).join('')
     + (days.length > V.length ? `<button class="btn ghost sm" type="button" data-hgmore="1" style="margin-top:12px">Tampilkan hari sebelumnya (${V.length} dari ${days.length})</button>` : '');
 };
@@ -156,7 +158,19 @@ function hgmRead() { // salin isian ke draft
   $$('#hgmList [data-ti]').forEach(i => hgDraft.tiers[+i.dataset.ti][i.dataset.tk] = hgInt(i.value));
   $$('#hgmList .hg-sr').forEach(r => { const s = hgDraft.stores[+r.dataset.i]; s.name = r.querySelector('[data-sn]').value.trim().toUpperCase(); s.cb = r.querySelector('[data-sc]').checked });
 }
-$('#hgPen').onclick = () => { hgDraft = JSON.parse(JSON.stringify(hgCfg(hgPf))); $('#hgmPf').textContent = '· ' + HG_NAME[hgPf]; msg('#hgmMsg', ''); hgmDraw(); $('#hgmdl').hidden = false };
+// ikon pensil: latar diburamkan + kata sandi 4 digit dulu
+const HG_PIN = '1122';
+const hgPinClose = () => { $('#hgpin').hidden = true; $('#hgPinIn').value = '' };
+$('#hgPen').onclick = () => { msg('#hgPinMsg', ''); $('#hgPinIn').value = ''; $('#hgpin').hidden = false; $('#hgPinIn').focus() };
+const hgPinGo = () => {
+  if ($('#hgPinIn').value !== HG_PIN) { $('#hgPinIn').value = ''; return msg('#hgPinMsg', 'Kata sandi salah.') }
+  hgPinClose(); hgOpenAcuan();
+};
+$('#hgPinIn').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 4); if (e.target.value.length === 4) hgPinGo() });
+$('#hgPinIn').addEventListener('keydown', e => { if (e.key === 'Enter') hgPinGo() });
+$('#hgPinOk').onclick = hgPinGo; $('#hgPinCancel').onclick = hgPinClose;
+$('#hgpin').onclick = e => { if (e.target.id === 'hgpin') hgPinClose() };
+const hgOpenAcuan = () => { hgDraft = JSON.parse(JSON.stringify(hgCfg(hgPf))); $('#hgmPf').textContent = '· ' + HG_NAME[hgPf]; msg('#hgmMsg', ''); hgmDraw(); $('#hgmdl').hidden = false };
 $('#hgmList').addEventListener('input', e => { const i = e.target; if (i.dataset.t === 'int') hgSanInt(i); else if (i.dataset.t === 'dec') hgSanDec(i) });
 $('#hgmList').onclick = e => {
   if (e.target.id === 'hgmAdd') { hgmRead(); hgDraft.stores.push({ id: uid(), name: '', cb: false }); hgmDraw(); const n = $$('#hgmList [data-sn]'); return n[n.length - 1].focus() }

@@ -566,8 +566,13 @@ td.cfket{text-align:center;width:48px;padding-left:6px;padding-right:6px}
 .hg-g2{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;margin-top:10px}
 .hg-g3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px 12px;margin:10px 0 12px}
 .hg-bar{display:flex;align-items:flex-end;gap:10px}
-.hg-bar .cftabs{flex:1;min-width:0}
-.hg-pen{padding:6px 12px;font-size:16px;margin-bottom:6px;flex:none}
+.hg-bar{align-items:center;margin-bottom:18px}
+.hg-bar .cftabs{flex:1;min-width:0;gap:12px;margin:0;border-bottom:0;overflow:visible}
+#hgTabs .cftab{border:1px solid transparent;border-radius:999px;margin:0;padding:9px 26px;transition:background .15s,color .15s,box-shadow .15s}
+#hgTabs .cftab.on{box-shadow:0 4px 12px rgba(74,123,208,.28)}
+.hg-pen{background:none!important;border:0!important;box-shadow:none!important;padding:6px 8px;font-size:20px;line-height:1;margin:0;flex:none;cursor:pointer}
+.hg-pen:hover{transform:scale(1.12)}
+.hg-pin{backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);align-items:center}
 .hg-in{position:relative}
 .hg-in input{padding-right:28px}
 .hg-in input.hgpl{padding-left:38px;padding-right:10px}

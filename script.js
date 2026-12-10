@@ -3057,20 +3057,20 @@ $('#scXls').onclick = () => {
 const ROLES = ['Admin', 'Gudang', 'Picker', 'Packing', 'Owner', 'Retur', 'Tamu']; // Tamu = masuk tanpa akun
 const PAGES = { pg: 'Pengajuan', in: 'Input Barang Masuk', pu: 'Purchase', dl: 'Download', rw: 'Riwayat', pr: 'Database Produk', gd: 'Barang Gudang', rt: 'Input Retur', bd: 'Laporan Retur', br: 'Barang Retur', scn: 'Scan (Packing)', sc: 'Data Scanner', dj: 'Data Penjualan', cf: 'COD Gagal', ow: 'Dashboard Khusus (gembok)', hg: 'Admin › Hitungan' };
 const DEF_PERMS = {
-  Admin: ['pg', 'in', 'pu', 'dl', 'rw', 'pr', 'gd', 'rt', 'bd', 'br', 'cf', 'dj', 'ow'],
-  Gudang: ['in', 'pu', 'pr', 'gd'],
-  Picker: ['pg', 'gd'],
-  Packing: ['pu', 'gd', 'scn', 'sc'],
+  Admin: ['dl', 'rw', 'pr', 'gd', 'rt', 'bd', 'br', 'cf', 'dj', 'ow', 'hg'],
+  Gudang: ['pr', 'gd'],
+  Picker: ['pg', 'in', 'pu', 'gd'],
+  Packing: ['gd', 'scn', 'sc'],
   Owner: ['pg', 'in', 'pu', 'dl', 'rw', 'pr', 'gd', 'rt', 'bd', 'br', 'cf', 'scn', 'sc', 'dj', 'ow', 'hg'],
   Retur: ['rt', 'bd', 'br', 'cf', 'gd'],
-  Tamu: ['pg', 'in', 'pu', 'dl', 'rw', 'pr', 'gd']
+  Tamu: ['dl', 'rw', 'pr', 'gd']
 };
 const OLD_KEYS = ['pg', 'in', 'pu', 'dl', 'rw', 'pr', 'rt', 'bd', 'ow']; // halaman yang sudah ada saat pengaturan role lama disimpan
 const DEF_DESC = {
-  Admin: 'Mengelola seluruh data: pengajuan, input barang masuk, purchase, download, riwayat, dan produk.',
-  Gudang: 'Menerima barang masuk dan mencatat purchase; mengelola database produk dan barang gudang.',
-  Picker: 'Mengambil barang sesuai pengajuan; hanya melihat dan menginput pengajuan.',
-  Packing: 'Mengecek hasil penerimaan barang (purchase) sebelum dikemas dan mengelola Data Scanner (upload & cari resi).',
+  Admin: 'Mengelola data: download, riwayat, produk, retur, COD gagal, data penjualan, dan Admin › Hitungan.',
+  Gudang: 'Mengelola database produk dan barang gudang.',
+  Picker: 'Mengakses Pengajuan, Input Barang Masuk, dan Purchase; mengambil barang sesuai pengajuan.',
+  Packing: 'Scan packing dan mengelola Data Scanner (upload & cari resi).',
   Owner: 'Pemilik: akses penuh termasuk Dashboard Khusus (kontrol admin, role, dan analisa).',
   Retur: 'Menginput retur / pengembalian, mencatat barang retur ke gudang, dan memantau Laporan Retur marketplace.',
   Tamu: 'Masuk tanpa akun; nama admin tidak tercatat.'
@@ -3089,7 +3089,7 @@ const roleList = () => { if (!me) return ['Tamu']; if (me.username === SUPER.use
 const hasRole = r => roleList().includes(r);
 const roleName = () => roleList().join(' + ');
 const can = k => k === 'pf' ? !!me : k === 'hs' ? (can('dl') || can('rw')) : hasRole('Owner') || roleList().some(r => permsOf(r).includes(k)); // Owner selalu boleh semua halaman; role ganda = gabungan akses semua rolenya
-const firstPage = () => ['pg', 'in', 'pu', 'rt', 'bd', 'br', 'cf', 'hs', 'pr', 'gd', 'scn', 'sc'].find(can);
+const firstPage = () => ['pg', 'in', 'pu', 'rt', 'bd', 'br', 'cf', 'dl', 'rw', 'pr', 'gd', 'scn', 'sc', 'dj', 'hg'].find(can);
 let superDone = false;
 async function ensureSuper() { // dibuat sekali per sesi bila belum ada; bila ada, dipastikan tetap Owner (password yang sudah diganti tidak ditimpa)
   if (superDone) return; superDone = true;
