@@ -88,10 +88,10 @@ HG_INT.forEach(s => $(s).addEventListener('input', e => { hgSanInt(e.target); hg
 // Minimum Pemesanan (Tiktok & Shopee): hanya angka, tidak boleh 0; kembali ke 1 bila dikosongkan
 $('#hgMin').addEventListener('input', e => { hgSanInt(e.target); if (!hgInt(e.target.value)) e.target.value = ''; hgShow() });
 $('#hgMin').addEventListener('blur', e => { if (!hgInt(e.target.value)) { e.target.value = '1'; hgShow() } });
-// Additional (%), Additional Rp., Adjustment: hanya boleh satu
+// Additional (%) dan Additional Rp.: hanya boleh satu. Adjustment berdiri sendiri, boleh digabung dengan salah satu Additional
 const HG_OPT = [['#hgCa', '#hgAW', '#hgAp'], ['#hgCb', '#hgBW', '#hgAr'], ['#hgCc', '#hgCW', '#hgAj']];
 HG_OPT.forEach(([c, w, i]) => $(c).onchange = () => {
-  HG_OPT.forEach(([c2, w2, i2]) => { if (c2 !== c) { $(c2).checked = false; $(w2).hidden = true; $(i2).value = '' } });
+  if (c !== '#hgCc') HG_OPT.slice(0, 2).forEach(([c2, w2, i2]) => { if (c2 !== c) { $(c2).checked = false; $(w2).hidden = true; $(i2).value = '' } });
   $(w).hidden = !$(c).checked; if (!$(c).checked) $(i).value = ''; else $(i).focus(); hgShow();
 });
 
@@ -142,8 +142,8 @@ $('#hgSubmit').onclick = () => {
   if (hgPf === 'tiktok' && !hgDec($('#hgKg').value)) return msg('#hgMsg', 'Isi berat (Kg).');
   if (r.err) return msg('#hgMsg', r.err + '.');
   if (!r.v) return msg('#hgMsg', 'Isi Uang Diinginkan.');
-  const mode = $('#hgCa').checked ? 'pct' : $('#hgCb').checked ? 'rp' : $('#hgCc').checked && $('#hgAj').value.trim() ? 'adj' : '', val = mode === 'pct' ? hgDec($('#hgAp').value) : mode === 'rp' ? hgInt($('#hgAr').value) : mode === 'adj' ? hgInt($('#hgAj').value) : 0;
-  const rec = { id: uid(), ts: Date.now(), pf: hgPf, toko: st.name, cb: !!st.cb, prod: hgP.name, vn: vs.length ? vs[+vi].n : '', kg: hgDec($('#hgKg').value), admin: r.p.admin, ongkir: r.p.ongkir, aff: r.p.aff, kemasan: r.p.kemasan, kirim: r.p.kirim, roi: r.p.roi, camp: r.p.camp, gx: r.p.gx, pph: r.p.pph, cash: r.p.cash, mn: r.p.minim, sz: hgPf === 'shopee' ? st.size || 'kecil' : '', rl: hgPf === 'shopee' ? st.rule || 'standar' : '', uang: r.p.uang, ue: r.p.ue, mode, val, harga: r.v, hd: r.hd, net: r.net, by: me ? me.name : '' };
+  const mode = $('#hgCa').checked ? 'pct' : $('#hgCb').checked ? 'rp' : '', val = mode === 'pct' ? hgDec($('#hgAp').value) : mode === 'rp' ? hgInt($('#hgAr').value) : 0, adj = $('#hgCc').checked && $('#hgAj').value.trim() ? hgInt($('#hgAj').value) : 0;
+  const rec = { id: uid(), ts: Date.now(), pf: hgPf, toko: st.name, cb: !!st.cb, prod: hgP.name, vn: vs.length ? vs[+vi].n : '', kg: hgDec($('#hgKg').value), admin: r.p.admin, ongkir: r.p.ongkir, aff: r.p.aff, kemasan: r.p.kemasan, kirim: r.p.kirim, roi: r.p.roi, camp: r.p.camp, gx: r.p.gx, pph: r.p.pph, cash: r.p.cash, mn: r.p.minim, sz: hgPf === 'shopee' ? st.size || 'kecil' : '', rl: hgPf === 'shopee' ? st.rule || 'standar' : '', uang: r.p.uang, ue: r.p.ue, mode, val, adj, harga: r.v, hd: r.hd, net: r.net, by: me ? me.name : '' };
   hitRecs.unshift(rec);
   if (!commit([['hitrec', 'set', rec]])) { hitRecs.shift(); return msg('#hgMsg', 'Penyimpanan penuh.') }
   const keep = $('#hgToko').value;
