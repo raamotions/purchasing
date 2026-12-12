@@ -2603,6 +2603,18 @@ function sha256(str) { // hash password (SHA-256, JavaScript murni, sama di semu
   return H.map(v => (v >>> 0).toString(16).padStart(8, '0')).join('');
 }
 const pwHash = (u, p) => sha256('pp1:' + u + ':' + p);
+/* Login toleran: salah ketik yang umum di HP (spasi di awal/akhir dari autofill/keyboard, huruf pertama otomatis kapital,
+   CapsLock) tidak lagi membuat login gagal. Berlaku untuk akun lama maupun baru. */
+const normUser = t => String(t == null ? '' : t).normalize('NFKC').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/\s+/g, '').toLowerCase();
+function pwVariants(p) {
+  p = String(p == null ? '' : p).normalize('NFKC').replace(/[\u200B-\u200D\uFEFF]/g, '');
+  const sw = x => x.replace(/[a-zA-Z]/g, c => c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase());
+  const t = p.trim(), ns = p.replace(/\s+/g, '');
+  const cap = x => x.charAt(0).toUpperCase() + x.slice(1), low1 = x => x.charAt(0).toLowerCase() + x.slice(1);
+  const L = [p, t, ns, cap(t), low1(t), t.toLowerCase(), t.toUpperCase(), sw(t), cap(ns), low1(ns), ns.toLowerCase()];
+  return [...new Set(L)].filter(Boolean);
+}
+const pwMatch = (a, u, p) => !!a && pwVariants(p).some(v => a.pass === pwHash(u, v));
 // Akun khusus pemilik: role Owner (akses ke semua halaman), dibuat otomatis jika belum ada, tidak bisa dihapus / diganti rolenya lewat menu.
 // Yang disimpan di sini hanya hash password awal; segera ganti password setelah login pertama (gembok > Admin & Akses > Reset password).
 const SUPER = { username: 'rievvv__', name: 'ARIEF', pass: '3c98a7738fcda20074e51df572e6d78ca2fe7a29112dd25b6cb97f44c60d9fea' };
@@ -3150,21 +3162,26 @@ $('#who').onclick = () => {
 $('#guestBtn').onclick = () => setMe(null); // masuk tanpa akun: nama admin tidak terisi
 $('#fLogin').onsubmit = async e => {
   e.preventDefault();
-  const u = $('#lUser').value.trim().toLowerCase(), p = $('#lPass').value;
+  const raw = $('#lUser').value, u = normUser(raw), p = $('#lPass').value;
   if (!u || !p) return authMsg('Isi username dan password.');
   try {
     if (u === SUPER.username && db) { // akun khusus: dibuat saat itu juga bila belum ada (password yang sudah diganti tidak ditimpa)
       const ref = db.collection('admins').doc(u), sn = await withTimeout(ref.get({ source: 'server' }));
       if (!sn.exists || !sn.data().sys) await withTimeout(ref.set({ username: SUPER.username, name: SUPER.name, pass: SUPER.pass, ts: Date.now(), role: 'Owner', sys: true }));
     }
-    const a = await adminGet(u);
-    if (!a || a.pass !== pwHash(u, p)) return authMsg('Username atau password salah.');
-    $('#lPass').value = ''; setMe({ username: a.username, name: UN(a.name), role: rolesOf(a)[0], roles: rolesOf(a) });
+    // cari akun: username kecil tanpa spasi dulu, lalu variasi lain (data lama yang tersimpan dengan huruf besar / spasi)
+    let a = await adminGet(u), key = u;
+    if (!a) for (const k of [...new Set([raw.trim(), raw.trim().toLowerCase(), raw.trim().toUpperCase()])]) { if (!k || k === u) continue; const x = await adminGet(k); if (x) { a = x; key = k; break } }
+    if (!a) return authMsg('Username tidak ditemukan. Periksa penulisannya (huruf kecil, tanpa spasi).');
+    const uu = [...new Set([a.username, key, u])].find(x => x && pwMatch(a, x, p));
+    if (!uu) return authMsg('Password salah. Klik ikon 👁 untuk melihat yang Anda ketik.');
+    $('#lPass').value = ''; setMe({ username: a.username || key, name: UN(a.name), role: rolesOf(a)[0], roles: rolesOf(a) });
   } catch (err) { console.error('login', err); authMsg(authErr(err, 'Tidak bisa terhubung ke server.')) }
 };
+$('#lEye').onclick = () => { const i = $('#lPass'), sh = i.type === 'password'; i.type = sh ? 'text' : 'password'; $('#lEye').textContent = sh ? '🙈' : '👁' };
 $('#fSignup').onsubmit = async e => {
   e.preventDefault();
-  const name = UN($('#sName').value), u = $('#sUser').value.trim().toLowerCase(), p = $('#sPass').value;
+  const name = UN($('#sName').value), u = normUser($('#sUser').value), p = $('#sPass').value.trim();
   if (!name) return authMsg('Isi nama.');
   if (!/^[a-z0-9._-]{3,20}$/.test(u)) return authMsg('Username 3-20 karakter: huruf kecil, angka, titik, strip, atau garis bawah.');
   if (p.length < 4) return authMsg('Password minimal 4 karakter.');
@@ -3767,7 +3784,7 @@ async function delAccess(u) {
   } catch (err) { console.error(err); alert('Gagal menghapus akses: ' + authErr(err, '')) }
 }
 async function doReset() {
-  const p = $('#rpPass').value, a = admins.find(x => x.username === rpUser);
+  const p = $('#rpPass').value.trim(), a = admins.find(x => x.username === rpUser);
   if (!a) return $('#rpmdl').hidden = true;
   if (p.length < 4) return msg('#rpMsg', 'Password minimal 4 karakter.');
   const rec = Object.assign({}, a, { pass: pwHash(a.username, p) });

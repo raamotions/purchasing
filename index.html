@@ -592,13 +592,13 @@
   <h2>Online - Eko</h2>
   <div class="atabs"><button type="button" data-a="in" class="on">Masuk</button><button type="button" data-a="up">Daftar</button></div>
   <form id="fLogin" autocomplete="on">
-    <label>Username</label><input id="lUser" autocomplete="username" autocapitalize="none" placeholder="username">
-    <label>Password</label><input id="lPass" type="password" autocomplete="current-password" placeholder="password">
+    <label>Username</label><input id="lUser" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="username">
+    <label>Password</label><div style="position:relative"><input id="lPass" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="password" style="padding-right:46px"><button type="button" id="lEye" aria-label="Lihat password" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;font-size:18px;cursor:pointer;padding:6px 8px">👁</button></div>
     <button class="btn" type="submit" style="width:100%;margin-top:18px">Masuk</button>
   </form>
   <form id="fSignup" autocomplete="on" hidden>
     <label>Nama</label><input id="sName" autocomplete="name" placeholder="NAMA LENGKAP / NAMA PANGGILAN">
-    <label>Username (untuk login)</label><input id="sUser" autocomplete="username" autocapitalize="none" placeholder="huruf kecil, angka, . _ -">
+    <label>Username (untuk login)</label><input id="sUser" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="huruf kecil, angka, . _ -">
     <label>Password</label><input id="sPass" type="password" autocomplete="new-password" placeholder="minimal 4 karakter">
     <button class="btn" type="submit" style="width:100%;margin-top:18px">Daftar &amp; Masuk</button>
   </form>

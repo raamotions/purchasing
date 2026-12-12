@@ -96,14 +96,14 @@
     catch (e) { msg('#pfPhMsg', authErr(e, 'Gagal menyimpan foto.')) }
   }
   async function savePw() {
-    const o = $('#pwOld').value, n = $('#pwNew').value, n2 = $('#pwNew2').value;
+    const o = $('#pwOld').value, n = $('#pwNew').value.trim(), n2 = $('#pwNew2').value.trim();
     if (!o || !n || !n2) return msg('#pwMsg', 'Isi semua kolom password.');
     if (n.length < 4) return msg('#pwMsg', 'Password baru minimal 4 karakter.');
     if (n !== n2) return msg('#pwMsg', 'Ulangi password baru tidak sama.');
     if (n === o) return msg('#pwMsg', 'Password baru harus berbeda dari yang lama.');
     try {
       const u = me.username, a = await adminGet(u);
-      if (!a || a.pass !== pwHash(u, o)) return msg('#pwMsg', 'Password lama salah.');
+      if (!a || !pwMatch(a, u, o)) return msg('#pwMsg', 'Password lama salah.');
       const rec = Object.assign({}, a, { pass: pwHash(u, n) });
       if (db) await withTimeout(db.collection('admins').doc(u).set(rec));
       else { const all = store.get('pp_admins', {}); all[u] = rec; store.set('pp_admins', all); admins = Object.values(all) }
