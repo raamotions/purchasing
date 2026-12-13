@@ -1550,6 +1550,44 @@ if (typeof document !== 'undefined') {
   // Pembaca file Excel per platform. Diisi setelah format datanya diketahui:
   // PEMBACA.shopee = (buffer, namaFile) => [{ resi, tanggal: 'YYYY-MM-DD', pembeli, items: [{ sku, nama, qty }] }]
   const PEMBACA = {};
+
+  // Pembaca umum: mencari kolom lewat nama judulnya (Shopee, TikTok, Lazada memakai nama berbeda).
+  const KOLOM = {
+    resi: ['no. resi', 'no resi', 'nomor resi', 'resi', 'tracking id', 'tracking number', 'tracking no', 'trackingcode', 'tracking code', 'awb', 'nomor awb', 'no. awb'],
+    pembeli: ['username (pembeli)', 'username pembeli', 'buyer username', 'buyer name', 'customername', 'customer name', 'nama pembeli', 'nama penerima', 'recipient'],
+    tanggal: ['waktu pesanan dibuat', 'created time', 'createtime', 'create time', 'tanggal pesanan', 'order date', 'waktu pesanan'],
+    produk: ['nama produk', 'product name', 'itemname', 'item name'],
+    sku: ['nomor referensi sku', 'seller sku', 'sellersku', 'sku induk', 'sku'],
+    qty: ['jumlah', 'quantity', 'qty']
+  };
+  const muatXlsx = () => window.XLSX ? Promise.resolve() : new Promise((ok, gagal) => document.head.append(Object.assign(document.createElement('script'),
+    { src: 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js', onload: ok, onerror: () => gagal(new Error('Pustaka Excel gagal dimuat. Cek internet.')) })));
+  const tglDari = v => {
+    if (v instanceof Date && !isNaN(v)) return `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}`;
+    const t = String(v ?? ''), a = t.match(/(\d{4})-(\d{2})-(\d{2})/), b = t.match(/(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/);
+    return a ? a[0] : b ? `${b[3]}-${b[2].padStart(2, '0')}-${b[1].padStart(2, '0')}` : '';
+  };
+  async function bacaExcel(buffer) {
+    await muatXlsx();
+    const wb = XLSX.read(buffer, { type: 'array', cellDates: true });
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' });
+    const norm = v => String(v).trim().toLowerCase();
+    const cari = (judul, nama) => { const i = judul.findIndex(j => KOLOM[nama].includes(j)); return i >= 0 ? i : judul.findIndex(j => nama === 'resi' && /resi|tracking|awb/.test(j)); };
+    let h = rows.slice(0, 15).findIndex(r => cari(r.map(norm), 'resi') >= 0);
+    if (h < 0) throw new Error(`Kolom resi tidak ditemukan. Judul kolom yang terbaca: ${(rows[0] || []).filter(Boolean).slice(0, 8).join(', ') || '(kosong)'}`);
+    const judul = rows[h].map(norm), c = Object.fromEntries(Object.keys(KOLOM).map(k => [k, cari(judul, k)]));
+    const peta = new Map();
+    for (const r of rows.slice(h + 1)) {
+      const resi = rapi(r[c.resi] ?? '');
+      if (!resi) continue;
+      const item = { sku: String(r[c.sku] ?? '').trim(), nama: String(r[c.produk] ?? '').trim() || '(tanpa nama produk)', qty: Math.max(1, Math.floor(+r[c.qty]) || 1) };
+      const ada = peta.get(resi);
+      if (ada) ada.items.push(item);
+      else peta.set(resi, { resi, tanggal: c.tanggal >= 0 ? tglDari(r[c.tanggal]) : '', pembeli: c.pembeli >= 0 ? r[c.pembeli] : '', items: [item] });
+    }
+    return [...peta.values()];
+  }
+  PEMBACA.shopee = PEMBACA.tiktok = PEMBACA.lazada = bacaExcel;
   let upAsal = '';
 
   const upPesan = (t, jenis = '') => { $('upPesan').textContent = t; $('upPesan').className = 'notice ' + jenis; };
@@ -1568,7 +1606,9 @@ if (typeof document !== 'undefined') {
     jual = [...baru, ...jual];
     jlSegarkan();
     const lewat = baris.length - baru.length;
-    upPesan(`${baru.length} pesanan ${asal} ditambahkan${lewat ? `, ${lewat} dilewati (resi kosong atau sudah ada)` : ''}.`, 'sukses');
+    sbRender();
+    const cocok = hasilScan.filter(x => jual.some(j => j.resi === x.resi)).length;
+    upPesan(`${baru.length} pesanan ${asal} ditambahkan${lewat ? `, ${lewat} dilewati (resi kosong atau sudah ada)` : ''}. Hasil scan yang cocok: ${cocok} dari ${hasilScan.length}.`, 'sukses');
   }
 
   async function upProses(file) {
@@ -1581,7 +1621,7 @@ if (typeof document !== 'undefined') {
     try {
       upPesan('Membaca file…');
       upImpor(await PEMBACA[upAsal](await file.arrayBuffer(), file.name), asal);
-    } catch (e) { upPesan(`File ${asal} gagal dibaca. Pastikan formatnya sesuai.`, 'error'); }
+    } catch (e) { upPesan(`File ${asal} gagal dibaca. ${e.message || 'Pastikan formatnya sesuai.'}`, 'error'); }
   }
 
   document.querySelectorAll('[data-up]').forEach(b => b.addEventListener('click', () => {
