@@ -1,0 +1,206 @@
+/* Panel Owner: karyawan, akses menu, gaji, bonus, slip */
+(() => {
+  const $ = id => document.getElementById(id);
+  const STAF = ['Admin', 'Packing', 'Gudang'], HARI = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+  const MENU = { hitung: 'Kalkulator', rules: 'Rules', data: 'Data Barang', po: 'Pembuatan PO', scan: 'Scan Retur', pkscan: 'Scan Barang', packing: 'Packing List', db: 'Database Produk', jual: 'Penjualan', admin: 'Profil & Backup', mp: 'Marketplace', toko: 'Etalase' };
+  const db = () => firebase.firestore();
+  const esc = t => String(t ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+  const rp = n => 'Rp' + Math.round(n || 0).toLocaleString('id-ID');
+  const angka = t => Number(String(t).replace(/\D/g, ''));
+  const menit = t => { const [j, m] = t.split(':').map(Number); return j * 60 + m; };
+  const jm = n => `${Math.floor(n / 60)}j ${Math.round(n % 60)}m`;
+  const jam = d => d ? d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-';
+  let bulan = new Date().toLocaleDateString('en-CA').slice(0, 7), jadwal, data = [];
+
+  const hariIni = () => new Date().toLocaleDateString('en-CA');
+  const tanggal = () => { const [y, m] = bulan.split('-').map(Number); return Array.from({ length: new Date(y, m, 0).getDate() }, (_, i) => `${bulan}-${String(i + 1).padStart(2, '0')}`); };
+  // jadwal seseorang pada satu tanggal; null berarti tidak ada kewajiban masuk
+  function shift(pr, tgl) {
+    const d = new Date(tgl + 'T00:00').getDay();
+    if (pr.tipe === 'freelance') return null;
+    if (pr.tipe === 'sendiri') return pr.hari.includes(d) ? pr : null;
+    return jadwal.hari.includes(d) ? jadwal.khusus?.[d] || jadwal : null;
+  }
+  function hitung(absen, harian, pr) {
+    let target = 0, kerja = 0, total = 0; const hari = {}, baris = [];
+    for (const tgl of tanggal()) {
+      const s = shift(pr, tgl), per = s ? Math.max(0, menit(s.pulang) - menit(s.masuk)) : 0, r = absen[tgl], h = harian[tgl] || {};
+      const a = r?.masuk?.toDate(), b = r?.pulang?.toDate(), lama = a && b ? Math.max(0, (b - a) / 60000) : 0;
+      target += per; total += lama;
+      if (h.status === 'Cuti' || h.status === 'Sakit') kerja += per;
+      else kerja += pr.tipe === 'freelance' || h.lembur ? lama : Math.min(per, lama);
+      if (r) baris.push({ tgl, a, b, lama });
+      const cepat = s && b && b.getHours() * 60 + b.getMinutes() <= menit(s.pulang) - 60;
+      const warna = h.status ? 'biru' : r ? (cepat ? 'kuning' : 'hijau') : s && tgl < hariIni() ? 'merah' : '';
+      hari[tgl] = { per, lama, warna, status: h.status || '', lembur: !!h.lembur, hadir: !!r };
+    }
+    return { baris, target, kerja, total, hari };
+  }
+  const gajiDidapat = k => k.pr.tipe === 'freelance' ? k.gaji * k.kerja / 60 : k.target ? k.gaji * k.kerja / k.target : 0;
+  const daftarBonus = b => b?.item || (b?.nominal ? [b] : []);
+  const jumlah = l => l.reduce((n, x) => n + x.nominal, 0);
+  function kalender(isi) {
+    const [y, m] = bulan.split('-').map(Number);
+    return `<div class="kal">${HARI.map(h => `<small>${h}</small>`).join('')}${'<i></i>'.repeat(new Date(y, m - 1, 1).getDay())}${tanggal().map((t, i) => isi(t, i + 1)).join('')}</div>`;
+  }
+  const petaBulan = async path => Object.fromEntries((await db().collection(path).where('tgl', '>=', `${bulan}-01`).where('tgl', '<=', `${bulan}-31`).get()).docs.map(d => [d.id, d.data({ serverTimestamps: 'estimate' })]));
+  async function ambil(id, orang) {
+    const [g, bn, p, a, h] = await Promise.all([db().doc(`gaji/${id}`).get(), db().doc(`bonus/${id}`).get(), db().doc(`jadwal/${id}`).get(),
+      petaBulan(`absensi/${id}/hari`), petaBulan(`harian/${id}/hari`)]);
+    const k = { ...orang, id, gaji: g.data()?.nominal || 0, bonus: daftarBonus(bn.data()?.['b' + bulan]), pr: { tipe: 'ikut', hari: [], masuk: '08:00', pulang: '17:00', ...p.data() } };
+    Object.assign(k, hitung(a, h, k.pr));
+    k.terima = gajiDidapat(k) + jumlah(k.bonus);
+    return k;
+  }
+  // dipakai halaman profil karyawan
+  window.pokiSaya = async (orang, bawaan) => {
+    bulan = hariIni().slice(0, 7);
+    jadwal = { ...bawaan, ...(await db().doc('config/jadwal').get()).data() };
+    const k = await ambil(orang.uid, orang);
+    return { ...k, didapat: gajiDidapat(k), totalBonus: jumlah(k.bonus), kalender: kalender((t, n) => `<span class="${k.hari[t].warna}">${n}</span>`) };
+  };
+  const barisBonus = (b = { ket: '', nominal: '' }) => `<div class="bonus-baris"><input class="kKet" list="jenisBonus" placeholder="Jenis bonus" value="${esc(b.ket)}"><input class="kBonus" inputmode="numeric" placeholder="Rp" value="${b.nominal}"><button type="button" class="btn btn-danger btn-small" data-aksi="hapusBonus" aria-label="Hapus bonus">✕</button></div>`;
+
+  function bukaHari(tgl, ulang) {
+    const d = document.createElement('dialog');
+    d.className = 'pop lebar';
+    d.innerHTML = `<h2>${new Date(tgl + 'T00:00').toLocaleDateString('id-ID', { dateStyle: 'full' })}</h2>${data.map((k, i) => { const h = k.hari[tgl]; return `<div class="kary" data-i="${i}"><b>${esc(k.nama)}</b><small>Kerja ${jm(h.lama)} / seharusnya ${k.pr.tipe === 'freelance' ? 'bebas' : jm(h.per)}</small>
+      <div class="pilihan"><label class="cb"><input type="checkbox" class="hLembur" ${h.lembur ? 'checked' : ''}>Lembur</label>
+      <select class="hStatus">${['', 'Cuti', 'Sakit', 'Izin', 'Alpa'].map(s => `<option value="${s}" ${s === h.status ? 'selected' : ''}>${s || 'Tanpa keterangan'}</option>`).join('')}</select></div></div>`; }).join('') || '<p>Belum ada karyawan.</p>'}
+      <div class="pop-aksi"><button class="btn btn-ghost">Tutup</button><button class="btn btn-primary" data-ok>Simpan</button></div>`;
+    d.addEventListener('click', async e => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.hasAttribute('data-ok')) {
+        const batch = db().batch();
+        d.querySelectorAll('.kary').forEach(el => batch.set(db().doc(`harian/${data[el.dataset.i].id}/hari/${tgl}`), { tgl, lembur: el.querySelector('.hLembur').checked, status: el.querySelector('.hStatus').value }));
+        try { await batch.commit(); } catch (err) { return window.poki.toast('Gagal menyimpan. Cek Rules.'); }
+        ulang();
+      }
+      d.close();
+    });
+    d.addEventListener('close', () => d.remove());
+    document.body.append(d); d.showModal();
+  }
+
+  window.pokiBos = async (wadah, bawaan) => {
+    const [j, u] = await Promise.all([db().doc('config/jadwal').get(), db().collection('users').where('role', 'in', STAF).get()]);
+    jadwal = { ...bawaan, ...j.data() };
+    data = await Promise.all(u.docs.map(d => ambil(d.id, d.data())));
+    const cek = (kelas, nilai, label, on) => `<label class="cb"><input type="checkbox" class="${kelas}" value="${nilai}" ${on ? 'checked' : ''}>${label}</label>`;
+    wadah.innerHTML = `<div id="bosBox"><datalist id="jenisBonus"><option>Kerajinan</option><option>Penjualan</option><option>Lembur</option></datalist>
+      <section class="card"><h2>Jam kerja</h2><div class="grid">
+        <label>Jam masuk <input type="time" id="jdMasuk" value="${esc(jadwal.masuk)}"></label>
+        <label>Jam pulang <input type="time" id="jdPulang" value="${esc(jadwal.pulang)}"></label></div>
+        <p class="hint">Hari kerja. Isi jam di bawah hanya untuk hari yang jamnya berbeda.</p>
+        ${HARI.map((h, i) => `<div class="jd-hari">${cek('jdHari', i, h, jadwal.hari.includes(i))}<input type="time" class="jdM" data-d="${i}" aria-label="Jam masuk ${h}" value="${jadwal.khusus?.[i]?.masuk || ''}"><input type="time" class="jdP" data-d="${i}" aria-label="Jam pulang ${h}" value="${jadwal.khusus?.[i]?.pulang || ''}"></div>`).join('')}
+        <button class="btn btn-ghost" data-aksi="jadwal">Simpan jam kerja</button></section>
+      <section class="card"><h2>Kalender</h2>${kalender((t, n) => `<button type="button" data-tgl="${t}" class="${t === hariIni() ? 'kini' : ''}">${n}<em>${data.filter(k => k.hari[t].hadir).length || ''}</em></button>`)}<p class="hint">Ketuk tanggal untuk mengatur lembur, cuti, atau sakit. Angka kecil = jumlah yang masuk.</p></section>
+      <section class="card"><h2>Karyawan (${data.length})</h2>
+        <label>Periode <input type="month" id="bosBulan" value="${bulan}"></label>
+        <div class="pilihan">${cek('semua', '', 'Pilih semua', false)}<button class="btn btn-primary btn-small" data-aksi="slipPilih">Unduh slip terpilih</button></div>
+        ${data.map((k, i) => `<div class="kary" data-i="${i}">
+          <div class="kary-atas">${cek('pilih', i, '', false)}<div><b>${esc(k.nama)}</b> <span class="tag">${esc(k.role)}</span>${k.aktif === false ? ' <span class="tag">Akses dicabut</span>' : ''}
+            <small>${k.baris.length} hari, ${jm(k.total)}. Terima ${rp(k.terima)}</small></div></div>
+          <details><summary>Kelola</summary>
+            <div class="table-wrap"><table><tr><th>Tanggal</th><th>Masuk</th><th>Pulang</th><th>Lama</th></tr>
+              ${k.baris.map(r => `<tr><td>${esc(r.tgl)}</td><td>${jam(r.a)}</td><td>${jam(r.b)}</td><td>${jm(r.lama)}</td></tr>`).join('') || '<tr><td colspan="4">Belum ada absensi.</td></tr>'}</table></div>
+            <label>Role utama <select class="kRole">${STAF.map(r => `<option ${r === k.role ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
+            <p class="hint">Role tambahan</p><div class="pilihan">${STAF.map(r => cek('kLain', r, r, k.roleLain?.includes(r))).join('')}</div>
+            <p class="hint">Jadwal kerja</p><select class="kTipe" aria-label="Jenis jadwal">${[['ikut', 'Ikut jadwal toko'], ['sendiri', 'Jadwal sendiri'], ['freelance', 'Freelance']].map(([v, l]) => `<option value="${v}" ${k.pr.tipe === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+            <div class="pilihan">${HARI.map((h, d) => cek('kHari', d, h, k.pr.hari.includes(d))).join('')}</div>
+            <div class="grid"><label>Jam masuk <input type="time" class="kMasuk" value="${k.pr.masuk}"></label><label>Jam pulang <input type="time" class="kPulang" value="${k.pr.pulang}"></label></div>
+            <p class="hint">Hari dan jam di atas berlaku untuk "Jadwal sendiri".</p>
+            <p class="hint">Akses menu</p><div class="pilihan">${Object.entries(MENU).map(([v, l]) => cek('kMenu', v, l, !k.menu || k.menu.includes(v))).join('')}</div>
+            <label>Gaji per bulan (Freelance: upah per jam) <input class="kGaji" inputmode="numeric" value="${k.gaji || ''}"></label>
+            <p class="hint">Bonus periode ini</p><div class="bonus-daftar">${k.bonus.map(barisBonus).join('')}</div>
+            <button type="button" class="btn btn-ghost btn-small" data-aksi="tambahBonus">+ Tambah bonus</button>
+            <div class="actions"><button class="btn btn-primary" data-aksi="simpan">Simpan</button><button class="btn btn-ghost" data-aksi="slip">Unduh slip</button>
+              <button class="btn btn-danger" data-aksi="akses">${k.aktif === false ? 'Pulihkan akses' : 'Cabut akses'}</button></div>
+          </details></div>`).join('') || '<p class="notice">Belum ada karyawan terdaftar.</p>'}
+      </section></div>`;
+    const box = $('bosBox'), ulang = () => window.pokiBos(wadah, bawaan);
+    box.addEventListener('change', e => {
+      if (e.target.id === 'bosBulan' && e.target.value) { bulan = e.target.value; ulang(); }
+      if (e.target.classList.contains('semua')) box.querySelectorAll('.pilih').forEach(x => { x.checked = e.target.checked; });
+    });
+    box.addEventListener('click', async e => {
+      const hr = e.target.closest('button[data-tgl]');
+      if (hr) return bukaHari(hr.dataset.tgl, ulang);
+      const b = e.target.closest('button[data-aksi]');
+      if (!b) return;
+      const el = b.closest('.kary'), k = el && data[el.dataset.i], aksi = b.dataset.aksi;
+      const nilai = s => [...el.querySelectorAll(s + ':checked')].map(x => x.value);
+      if (aksi === 'tambahBonus') return el.querySelector('.bonus-daftar').insertAdjacentHTML('beforeend', barisBonus());
+      if (aksi === 'hapusBonus') return b.parentElement.remove();
+      b.disabled = true;
+      try {
+        if (aksi === 'slip') await slip([k]);
+        else if (aksi === 'slipPilih') {
+          const pilih = [...box.querySelectorAll('.pilih:checked')].map(x => data[x.value]);
+          if (pilih.length) await slip(pilih); else window.poki.toast('Centang karyawan dulu.');
+        } else {
+          if (aksi === 'jadwal') {
+            await db().doc('config/jadwal').set({ masuk: $('jdMasuk').value, pulang: $('jdPulang').value, hari: [...box.querySelectorAll('.jdHari:checked')].map(x => +x.value),
+              khusus: Object.fromEntries([...box.querySelectorAll('.jdM')].map(x => [x.dataset.d, { masuk: x.value, pulang: box.querySelector(`.jdP[data-d="${x.dataset.d}"]`).value }]).filter(([, v]) => v.masuk && v.pulang)) });
+          } else if (aksi === 'akses') {
+            if (!await window.poki.popTanya(`${k.aktif === false ? 'Pulihkan' : 'Cabut'} akses ${k.nama}?`)) { b.disabled = false; return; }
+            await db().doc(`users/${k.id}`).update({ aktif: k.aktif === false });
+          } else {
+            const batch = db().batch(), role = el.querySelector('.kRole').value;
+            batch.update(db().doc(`users/${k.id}`), { role, roleLain: nilai('.kLain').filter(r => r !== role), menu: nilai('.kMenu') });
+            batch.set(db().doc(`gaji/${k.id}`), { nominal: angka(el.querySelector('.kGaji').value) });
+            const item = [...el.querySelectorAll('.bonus-baris')].map(x => ({ ket: x.querySelector('.kKet').value.trim() || 'Bonus', nominal: angka(x.querySelector('.kBonus').value) })).filter(x => x.nominal);
+            batch.set(db().doc(`bonus/${k.id}`), { ['b' + bulan]: { item } }, { merge: true });
+            batch.set(db().doc(`jadwal/${k.id}`), { tipe: el.querySelector('.kTipe').value, hari: nilai('.kHari').map(Number), masuk: el.querySelector('.kMasuk').value, pulang: el.querySelector('.kPulang').value });
+            await batch.commit();
+          }
+          window.poki.toast('Tersimpan 🎉');
+          return ulang();
+        }
+      } catch (err) { window.poki.toast('Gagal. Cek internet dan Rules.'); }
+      b.disabled = false;
+    });
+  };
+
+  const pustaka = () => window.jspdf ? Promise.resolve() : new Promise((ok, no) => document.head.append(Object.assign(document.createElement('script'),
+    { src: 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js', onload: ok, onerror: no })));
+
+  async function slip(daftar) {
+    await pustaka();
+    const [y, m] = bulan.split('-');
+    const periode = new Date(y, m - 1).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+    for (const k of daftar) {
+      const p = new window.jspdf.jsPDF({ format: 'a5' });
+      p.setFillColor(249, 115, 22); p.rect(0, 0, 148, 28, 'F');
+      p.setTextColor(255); p.setFontSize(17); p.text('Poki Collections', 12, 13); p.setFontSize(11); p.text(`Slip Gaji ${periode}`, 12, 21);
+      p.setTextColor(40); let t = 40;
+      const baris = (a, b) => { p.text(a, 12, t); p.text(String(b), 136, t, { align: 'right' }); t += 8; };
+      baris('Nama', k.nama); baris('Role', [k.role, ...(k.roleLain || [])].join(', '));
+      baris('Hari masuk', k.baris.length); baris('Jam kerja / target', `${jm(k.kerja)} / ${jm(k.target)}`);
+      p.line(12, t - 4, 136, t - 4); t += 3;
+      baris(k.pr.tipe === 'freelance' ? 'Upah per jam' : 'Gaji total', rp(k.gaji)); baris('Gaji didapat', rp(gajiDidapat(k))); k.bonus.forEach(x => baris(`Bonus ${x.ket}`.slice(0, 40), rp(x.nominal)));
+      p.setFontSize(13); p.setFont(undefined, 'bold'); t += 3; baris('Diterima', rp(k.terima));
+      p.save(`Slip Gaji-${k.nama}-${k.role}-${m}-${y}.pdf`.replace(/[\\/:*?"<>|]/g, ''));
+      await new Promise(ok => setTimeout(ok, 500));
+    }
+  }
+
+  /* Batasi menu sesuai izin Owner */
+  let izin = null;
+  function jaga() {
+    const v = location.hash.slice(1) || 'hitung';
+    if (izin && v !== 'profil' && !izin.includes(v)) location.hash = izin[0] || 'profil';
+  }
+  document.addEventListener('poki-masuk', e => {
+    const p = e.detail;
+    izin = p && STAF.includes(p.role) && Array.isArray(p.menu) ? p.menu : null;
+    document.querySelectorAll('.sidebar a[data-view]').forEach(a => { a.style.display = !izin || izin.includes(a.dataset.view) ? '' : 'none'; });
+    document.querySelectorAll('.sidebar .sb-sub').forEach(s => {
+      const induk = document.querySelector(`[aria-controls="${s.id}"]`);
+      induk.style.display = [...s.querySelectorAll('a')].some(a => a.style.display !== 'none') ? '' : 'none';
+    });
+    jaga();
+  });
+  window.addEventListener('hashchange', jaga);
+})();
