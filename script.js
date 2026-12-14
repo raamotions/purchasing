@@ -2659,6 +2659,7 @@ const scAll = () => {
   const o = []; scans.forEach(d => { const r = d.r || [], t = d.t || [], p = d.p || [], e = d.e || []; for (let i = 0; i < r.length; i++) o.push({ resi: String(r[i]), ts: t[i], pic: p[i] || '', e: (window.djKirimOf && djKirimOf(String(r[i]))) || e[i] || '' }) }); // ekspedisi = Jasa Kirim di Data Penjualan (bila resi ada di sana)
   return scCache = o.sort((a, b) => b.ts - a.ts);
 };
+const SC_MON = { jan: 1, feb: 2, mar: 3, apr: 4, mei: 5, may: 5, jun: 6, jul: 7, agu: 8, aug: 8, ags: 8, sep: 9, okt: 10, oct: 10, nov: 11, des: 12, dec: 12 };
 function scTs(v, defDay) { // nilai sel Excel / teks -> timestamp (ms), jam dibaca sebagai WIB; null jika tidak terbaca
   if (v instanceof Date) return isNaN(v) ? null : v.getTime();
   if (typeof v === 'number') {
@@ -2672,6 +2673,7 @@ function scTs(v, defDay) { // nilai sel Excel / teks -> timestamp (ms), jam diba
   let y, mo, d, h = 0, mi = 0, se = 0, a;
   if ((a = x.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})(?:[T\s,]+(\d{1,2})[:.](\d{2})(?:[:.](\d{2}))?)?/))) { y = +a[1]; mo = +a[2]; d = +a[3]; h = +(a[4] || 0); mi = +(a[5] || 0); se = +(a[6] || 0) }
   else if ((a = x.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})(?:[T\s,]+(\d{1,2})[:.](\d{2})(?:[:.](\d{2}))?)?/))) { d = +a[1]; mo = +a[2]; y = +a[3]; h = +(a[4] || 0); mi = +(a[5] || 0); se = +(a[6] || 0) }
+  else if ((a = x.match(/^(\d{1,2})[-\/\s.]+([A-Za-z]{3,9})\.?[-\/\s.,]+(\d{4})(?:[T\s,]+(\d{1,2})[:.](\d{2})(?:[:.](\d{2}))?)?/)) && SC_MON[a[2].slice(0, 3).toLowerCase()]) { d = +a[1]; mo = SC_MON[a[2].slice(0, 3).toLowerCase()]; y = +a[3]; h = +(a[4] || 0); mi = +(a[5] || 0); se = +(a[6] || 0) } // "27 Nov 2026 18:39" (nama bulan Indonesia / Inggris)
   else if ((a = x.match(/^(\d{1,2})[:.](\d{2})(?:[:.](\d{2}))?/))) { if (!defDay) return null; y = +defDay.slice(0, 4); mo = +defDay.slice(5, 7); d = +defDay.slice(8, 10); h = +a[1]; mi = +a[2]; se = +(a[3] || 0) }
   else return null;
   if (pm && h < 12) h += 12; if (am && h === 12) h = 0;
@@ -2688,8 +2690,10 @@ const scEksOrd = e => { const i = SC_EKS.findIndex(x => x[3] === e); return i < 
 const scCmp = (a, b) => scEksOrd(a.e) - scEksOrd(b.e) || (a.e || '').localeCompare(b.e || '') || (a.pic || '').localeCompare(b.pic || '') || a.ts - b.ts;
 const scIsEks = rows => SC_EKS.filter(g => rows.slice(0, 3).some(r => SC_EKH.includes(UN(r[g[0]])))).length >= 2; // judul JNT / LAZADA / SPX / MIX ada di baris atas
 const scIsNew = rows => rows.slice(0, 6).some(r => /resi/i.test(String(r[1] || '')) && /waktu|jam/i.test(String(r[2] || ''))); // format baru: A No., B No Resi, C Waktu Scan, D PIC, E Ekspedisi
+const scIsLog = rows => rows.slice(0, 6).some(r => /^akun$/i.test(String(r[0] || '').trim()) && /aksi/i.test(String(r[3] || ''))); // format Activity Log: A Akun, B IP, C Modul, D Aksi, E Waktu
+const scLogResi = v => { const m = String(v == null ? '' : v).match(/Pesanan:\s*([^\s,\]]+)/i); return m ? m[1] : '' }; // nomor setelah "Pesanan: "
 function scParseSheet(rows, f, sh, defDay) { // satu sheet -> daftar baris mentah {f, sh, ln, e, resi, ts, pic, nt, bad, sd}
-  const out = [], days = {}, nw = scIsNew(rows), eks = !nw && scIsEks(rows);
+  const out = [], days = {}, lg = scIsLog(rows), nw = !lg && scIsNew(rows), eks = !lg && !nw && scIsEks(rows);
   const add = (ln, e, rr, rt, rp) => {
     const resi = scResi(rr), blankT = rt === '' || rt == null, ts = blankT ? null : scTs(rt, defDay);
     const it = { f, sh, ln, e, resi, ts, pic: scPic(rp), nt: false, bad: '', sd: '' };
@@ -2701,7 +2705,12 @@ function scParseSheet(rows, f, sh, defDay) { // satu sheet -> daftar baris menta
   };
   rows.forEach((r, i) => {
     const ln = i + 1;
-    if (nw) {
+    if (lg) { // Activity Log: PIC = A, No. Resi = angka setelah "Pesanan: " di D, Waktu Scan = E, Ekspedisi dikosongkan (tampil "-")
+      if (/^akun$/i.test(String(r[0] || '').trim())) return; // baris judul
+      if ((r[3] === '' || r[3] == null) && (r[4] === '' || r[4] == null)) return;
+      add(ln, '', scLogResi(r[3]), r[4], r[0]);
+    }
+    else if (nw) {
       const rr = r[1], rt = r[2];
       if (typeof rr === 'string' && /resi/i.test(rr)) return; // baris judul
       if ((rr === '' || rr == null) && (rt === '' || rt == null)) return;

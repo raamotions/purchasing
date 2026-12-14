@@ -414,6 +414,7 @@
     <div class="card">
       <h3>Upload Data Scanner</h3>
       <p class="hint">Tarik &amp; lepas (drag and drop) file <b>PDF</b> atau <b>Excel</b> hasil scan. Boleh banyak file sekaligus, semua sheet Excel ikut dibaca. Urutan kolom: <b>A = No.</b>, <b>B = No. Resi</b>, <b>C = Waktu Scan</b>, <b>D = PIC</b>, <b>E = Ekspedisi</b>. Format Excel lama (per ekspedisi atau 3 kolom) tetap bisa diupload.</p>
+      <p class="hint"><b>File Activity Log</b> (kolom Akun, IP, Modul, Aksi, Waktu) juga dikenali otomatis: <b>No. Resi</b> diambil dari nomor setelah <code>Pesanan:</code> di kolom D, <b>Waktu Scan</b> dari kolom E, <b>PIC</b> dari kolom A, dan <b>Ekspedisi</b> dikosongkan (<code>-</code>).</p>
       <ul class="hint" style="margin:0 0 12px;padding-left:20px">
         <li>Jam scan dibaca sebagai waktu <b>WIB</b>. Format yang dikenali: sel tanggal Excel, <code>2026-11-20 14:05:33</code>, atau <code>20/11/2026 14:05</code>. Penulisan PIC dirapikan otomatis (mis. <code>YANA - RANI</code> menjadi <code>YANA-RANI</code>).</li>
         <li>Setelah file dibaca, tampil <b>laporan status</b> dulu: <b>Baru</b>, <b>Double</b> (resi + jam scan yang sama, sudah ada di database atau dobel antar file / sheet), <b>Resi sama, jam beda</b>, dan <b>Ditolak</b>. Data baru baru disimpan setelah klik <b>Simpan</b>.</li>
@@ -934,7 +935,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="script.js?v=107"></script>
+<script src="script.js?v=108"></script>
 <script src="cod.js?v=38"></script>
 <script src="penjualan.js?v=4"></script>
 <script src="hitungan.js?v=11"></script>
