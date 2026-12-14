@@ -1,0 +1,951 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4a7bd0">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Online Eko">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>Online - Eko</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%F0%9F%9B%8D%EF%B8%8F%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css?v=76">
+<link rel="stylesheet" href="theme.css?v=3">
+<script>try{var _t=localStorage.getItem("ui_theme");if(_t)document.documentElement.setAttribute("data-theme",_t);document.documentElement.setAttribute("data-anim",localStorage.getItem("ui_anim")==="0"?"off":"on")}catch(e){}</script>
+</head>
+<body>
+
+<header class="bar">
+  <div class="in">
+    <div class="brand">
+      <div class="logo">🛍️</div>
+      <div><h1>Online - Eko</h1><p>Alur Barang &amp; Gudang</p></div>
+    </div>
+    <nav id="nav">
+      <div class="ng" id="ngAdmin" data-p="hg"><button type="button" aria-haspopup="true">Admin ▾</button><div class="sub"><button data-t="hg">Hitungan</button></div></div>
+      <button class="on" data-t="pg">Pengajuan</button>
+      <button data-t="in">Input</button>
+      <button data-t="pu">Purchase</button>
+      <div class="ng" id="ngPacking" data-p="scn,sc,dj"><button type="button" aria-haspopup="true">Packing ▾</button><div class="sub"><button data-t="scn">Scan</button><button data-t="sc">Data Scanner</button><button data-t="dj">Data Penjualan</button></div></div>
+      <div class="ng" id="ngRetur" data-p="rt,bd,br,cf"><button type="button" aria-haspopup="true">Retur ▾</button><div class="sub"><button data-t="rt">Input Retur</button><button data-t="bd">Laporan Retur</button><button data-t="br">Barang Retur</button><button data-t="cf">COD Gagal</button></div></div>
+      <div class="ng" id="ngProduk" data-p="pr,gd"><button type="button" aria-haspopup="true">Produk ▾</button><div class="sub"><button data-t="pr">Database Produk</button><button data-t="gd">Barang Gudang</button></div></div>
+      <button data-t="hs">History</button>
+    </nav>
+    <button id="burger" aria-label="Menu" hidden>☰</button>
+  </div>
+    <div class="ph">
+      <div><h2 id="pt">Pengajuan</h2><p id="ps">Ajukan barang yang dibutuhkan</p></div>
+      <div class="hr"><button class="who" id="pwaBtn" type="button" hidden>📲 Pasang</button><button class="who" id="projBtn" type="button"></button><button class="who" id="lockBtn" type="button" title="Dashboard khusus pemilik">🔒</button><button class="who" id="who" type="button">👤 Tamu</button><div class="sync loc" id="sync"><i></i><span>Mode lokal</span></div></div>
+    </div>
+</header>
+
+<!-- NOTIFIKASI DUE DATE (role Retur & Owner) -->
+<div class="notif" id="notif"></div>
+
+<main>
+
+  <!-- PENGAJUAN -->
+  <section class="sec on" id="pg">
+    <div class="card">
+      <h3>Form Pengajuan</h3>
+      <div class="grid4">
+        <div class="f"><label>Cari Produk</label><div id="pgSearch"></div></div>
+        <div class="f"><label>Varian (warna)</label>
+          <div class="pop" id="pgVarWrap">
+            <button type="button" class="dd" id="pgVar" disabled><span class="sw"></span><span id="pgVarTxt">Pilih warna</span></button>
+            <div class="list" id="pgVarList"></div>
+          </div>
+          <div id="pgNew" hidden>
+            <div class="nv"><input id="pgVarName" placeholder="KETIK WARNA, MIS. MERAH" autocomplete="off"><input type="color" id="pgVarCol" value="#4a7bd0" title="Warna"></div>
+            <div class="hint2">Produk baru masuk ke List Produk Inputan (di bawah Database Produk). Warna terisi otomatis dari nama.</div>
+          </div>
+          <button type="button" class="lnk" id="pgToggle" hidden>+ Warna baru</button>
+        </div>
+        <div class="f"><label>Quantity (pcs): ada / diminta</label>
+          <div class="row">
+            <div><input id="pgAda" disabled placeholder="Ada" title="Diisi di menu Input"></div>
+            <span class="slash">/</span>
+            <div><input type="number" id="pgMin" min="1" inputmode="numeric" placeholder="Diminta"></div>
+          </div>
+        </div>
+        <div class="f"><label>Asal Barang</label><select id="pgSrc" data-src="Pilih asal barang"></select></div>
+        <div class="f"><label>Pengajuan</label><select id="pgTh" data-th="Pilih tahap"></select></div>
+      </div>
+      <div class="gdhint" id="pgGd" hidden></div>
+      <div class="foot"><div class="msg" id="pgMsg"></div><button class="btn" id="pgSubmit">Submit</button></div>
+    </div>
+    <div class="card">
+      <h3>Daftar Pengajuan</h3>
+      <p class="hint">Pengajuan hari ini tampil di atas, dikelompokkan per tahap dan asal barang (klik grupnya untuk melihat barang; tombol Download ada di tiap grup). Setelah pukul 00.00 WIB, pengajuan hari itu otomatis masuk ke Riwayat dan dikelompokkan per tahun &amp; bulan (tertutup, klik untuk membuka). Filter tanggal &amp; jam yang dikosongkan berarti semua tanggal, termasuk untuk export. Data penerimaan tetap tersimpan di menu Purchase.</p>
+      <div class="exf">
+        <div><label>Dari tanggal &amp; jam</label><div class="dt"><input type="date" id="xFromD"><input class="tm24" id="xFromT" placeholder="HH:MM" inputmode="numeric" maxlength="5" autocomplete="off" title="Format 24 jam, mis. 14:30"></div></div>
+        <div><label>Sampai tanggal &amp; jam</label><div class="dt"><input type="date" id="xToD"><input class="tm24" id="xToT" placeholder="HH:MM" inputmode="numeric" maxlength="5" autocomplete="off" title="Format 24 jam, mis. 14:30"></div></div>
+        <div><label>Pengajuan</label><select id="xTh" data-th="Semua"></select></div>
+        <div><label>Asal</label><select id="xSrc" data-src="Semua"></select></div>
+        <div class="ownadm" hidden><label>Nama Admin</label><select id="xAdm" data-adm="Semua"></select></div>
+        <div><label>Produk</label><input id="xProd" placeholder="Cari produk" autocomplete="off"></div>
+        <div><label>Status</label><select id="xSt"><option value="">Semua</option><option value="Menunggu">Menunggu</option><option value="Sebagian">Sebagian</option><option value="Selesai">Selesai</option></select></div>
+        <div class="xb"><button class="btn ghost sm" id="xReset" type="button">Reset filter</button><button class="btn ghost sm" data-rwgo="PENGAJUAN" type="button">Riwayat</button><button class="btn ghost sm" id="pgXls" type="button">Export Excel</button><button class="btn ghost sm" id="pgPdf" type="button">Export PDF</button></div>
+      </div>
+      <div id="pgGrp"></div>
+    </div>
+  </section>
+
+  <!-- INPUT -->
+  <section class="sec" id="in">
+    <div class="card">
+      <div class="inh">
+        <div><label>Nomor Surat Jalan</label><input id="sj" placeholder="Contoh: SJ/2026/10-001"></div>
+        <div><label>Pengajuan</label><select id="inTh" data-th="Semua"></select></div>
+        <div><label>Asal Barang</label><select id="inSrc" data-src="Semua"></select></div>
+        <div class="rsb"><button class="btn ghost" id="inReset" type="button">Reset filter</button></div>
+        <div class="dtw"><label>Dari tanggal &amp; jam (opsional)</label><div class="dt"><input type="date" id="iFromD"><input class="tm24" id="iFromT" placeholder="HH:MM" inputmode="numeric" maxlength="5" autocomplete="off" title="Format 24 jam, mis. 14:30"></div></div>
+        <div class="dtw"><label>Sampai tanggal &amp; jam (opsional)</label><div class="dt"><input type="date" id="iToD"><input class="tm24" id="iToT" placeholder="HH:MM" inputmode="numeric" maxlength="5" autocomplete="off" title="Format 24 jam, mis. 14:30"></div></div>
+      <div class="ownadm admw" hidden><label>Nama Admin</label><select id="inAdm" data-adm="Semua"></select></div>
+      </div>
+      <div class="hint2">Tanpa filter tanggal, menu ini hanya membaca pengajuan <b>hari ini</b>. Isi tanggal &amp; jam untuk memunculkan lagi pengajuan hari sebelumnya yang belum diinput. Pilih tahap pengajuan, asal barang, atau tanggal untuk menampilkan semua pengajuannya sekaligus; kosongkan semua filter untuk mencari produk manual.</div>
+      <div id="autoQBox" hidden><input id="autoQ" placeholder="Cari produk dalam daftar..." autocomplete="off"><div class="hint2" id="autoCnt"></div></div>
+      <div id="auto" hidden></div>
+      <div id="blocks"></div>
+      <button class="btn ghost" id="addBlk" type="button" style="margin-top:16px">+ Tambahkan produk lainnya</button>
+      <label>Foto Surat Jalan (jika ada, maksimal 5 foto) <span class="pcnt" id="inPcnt"></span></label>
+      <div class="pbtns">
+        <button class="btn ghost sm" type="button" data-cam>📷 Ambil Foto</button>
+        <button class="btn ghost sm" type="button" data-up>📁 Upload</button>
+      </div>
+      <input type="file" accept="image/*" class="fUp" multiple hidden>
+      <input type="file" accept="image/*" capture="environment" class="fCam" hidden>
+      <div class="pgal" id="inGal"></div>
+      <div class="foot"><div class="msg" id="inMsg"></div><button class="btn" id="inSubmit">Submit</button></div>
+    </div>
+  </section>
+
+  <!-- PURCHASE -->
+  <section class="sec" id="pu">
+    <div class="card ownadm" hidden>
+      <h3>Upload Purchase</h3>
+      <p class="hint">Tarik &amp; lepas banyak file <b>Excel atau PDF</b> hasil export menu Purchase. Pilih tanggal tiap file, sistem mengelompokkan per admin, asal barang, dan tahap pengajuan (grup baru dibuat bila belum ada), lalu klik Submit. Data muncul di menu Purchase dan Pengajuan.</p>
+      <div class="mgdrop" id="puDrop"><b>Tarik file ke sini</b><span>atau</span><button class="btn sm" type="button" data-pupick>Pilih file</button><small>PDF, XLSX, XLS. Boleh banyak file sekaligus.</small><input type="file" id="puFile" accept=".pdf,.xlsx,.xls,.csv" multiple hidden></div>
+      <div class="msg" id="puMsg"></div>
+      <div id="puRep"></div>
+    </div>
+    <div class="card">
+      <div class="fl" id="fl">
+        <div class="pq"><label>Produk</label><input id="fqProd" placeholder="Cari produk"></div>
+        <button class="btn ghost" id="fToggle" type="button">Filter ▾</button>
+        <div class="xs">
+          <div class="wd"><label>Dari tanggal &amp; jam</label><div class="dt"><input type="date" id="dFromD"><input class="tm24" id="dFromT" placeholder="HH:MM" inputmode="numeric" maxlength="5" autocomplete="off" title="Format 24 jam, mis. 14:30"></div></div>
+          <div class="wd"><label>Sampai tanggal &amp; jam</label><div class="dt"><input type="date" id="dToD"><input class="tm24" id="dToT" placeholder="HH:MM" inputmode="numeric" maxlength="5" autocomplete="off" title="Format 24 jam, mis. 14:30"></div></div>
+          <div><label>No. Surat Jalan</label><input id="fqSj" placeholder="Cari no. SJ"></div>
+          <div><label>Varian</label><select id="fqVar"></select></div>
+          <div><label>Asal</label><select id="fqSrc" data-src="Semua"></select></div>
+          <div class="ownadm" hidden><label>Nama Admin</label><select id="fqAdm" data-adm="Semua"></select></div>
+          <div><label>Pengajuan</label><select id="fqTh" data-th="Semua"></select></div>
+          <div><label>Status</label><select id="fqSt"><option value="">Semua</option><option value="ok">Lengkap</option><option value="bad">Kurang</option></select></div>
+          <div class="rs"><button class="btn ghost" id="reset">Reset filter</button></div>
+        </div>
+      </div>
+      <div class="ex">
+        <button class="btn ghost sm" id="xXls">Export Excel</button>
+        <button class="btn ghost sm" id="xPdf">Export PDF</button>
+        <button class="btn ghost sm" data-rwgo="PURCHASE" type="button">Riwayat</button>
+      </div>
+      <div id="grp"></div>
+    </div>
+  </section>
+
+  <!-- DOWNLOAD -->
+  <section class="sec" id="dl">
+    <div class="card">
+      <h3>Riwayat Download</h3>
+      <p class="hint">Setiap kali ada yang menekan Export Excel / PDF di menu Pengajuan atau Purchase, file tersebut tercatat di sini beserta isi datanya. Download hari ini tampil di atas; hari sebelumnya otomatis masuk Riwayat per tahun &amp; bulan &amp; tanggal (tertutup, klik untuk membuka). Tombol Export di bawah menggabungkan semua file yang lolos filter, urut dari yang terlama sampai terbaru. Setiap file diawali header Nama Admin &amp; Asal Barang.</p>
+      <div class="exf">
+        <div><label>Dari tanggal &amp; jam</label><div class="dt"><input type="date" id="dlFromD"><input class="tm24" id="dlFromT" placeholder="HH:MM" inputmode="numeric" maxlength="5" autocomplete="off" title="Format 24 jam, mis. 14:30"></div></div>
+        <div><label>Sampai tanggal &amp; jam</label><div class="dt"><input type="date" id="dlToD"><input class="tm24" id="dlToT" placeholder="HH:MM" inputmode="numeric" maxlength="5" autocomplete="off" title="Format 24 jam, mis. 14:30"></div></div>
+        <div><label>Pengajuan</label><select id="dlTh" data-th="Semua"></select></div>
+        <div><label>Asal Barang</label><select id="dlSrc" data-src="Semua"></select></div>
+        <div class="ownadm" hidden><label>Nama Admin</label><select id="dlAdm" data-adm="Semua"></select></div>
+        <div><label>Format</label><select id="dlFmt"><option value="">Semua</option><option value="Excel">Excel</option><option value="PDF">PDF</option></select></div>
+        <div><label>Jenis</label><select id="dlForm"><option value="">Semua</option><option value="PENGAJUAN">Pengajuan</option><option value="PURCHASE">Purchase</option><option value="BANDING">Laporan Retur</option></select></div>
+        <div><label>Nama file</label><input id="dlFile" placeholder="Cari nama file" autocomplete="off"></div>
+        <div class="xb"><button class="btn ghost sm" id="dlReset" type="button">Reset filter</button><button class="btn ghost sm" data-rwgo="DOWNLOAD" type="button">Riwayat</button><button class="btn ghost sm" id="dlXls" type="button">Export Excel</button><button class="btn ghost sm" id="dlPdf" type="button">Export PDF</button></div>
+      </div>
+      <div id="dlGrp"></div>
+    </div>
+  </section>
+
+  <!-- DASHBOARD KHUSUS -->
+  <section class="sec" id="ow">
+    <div class="card">
+      <div class="owh"><h3>Dashboard Khusus Pemilik</h3><button class="btn ghost sm" id="owLock" type="button">Kunci &amp; keluar</button></div>
+      <div class="exf">
+        <div><label>Periode</label><select id="owPer"><option value="all">Semua waktu</option><option value="7">7 hari terakhir</option><option value="30">30 hari terakhir</option><option value="month">Bulan ini</option><option value="custom">Pilih tanggal...</option></select></div>
+        <div id="owFromW" hidden><label>Dari tanggal</label><input type="date" id="owFrom"></div>
+        <div id="owToW" hidden><label>Sampai tanggal</label><input type="date" id="owTo"></div>
+        <div><label>Asal Barang</label><select id="owSrc" data-src="Semua"></select></div>
+      </div>
+      <div class="otabs"><button data-o="sum" class="on" type="button">Ringkasan</button><button data-o="chart" type="button">Grafik</button><button data-o="prod" type="button">Produk</button><button data-o="adm" type="button">Admin &amp; Akses</button><button data-o="rec" type="button">Rekomendasi</button><button data-o="role" type="button">Role &amp; Akses</button><button data-o="merge" type="button">Gabung Data</button></div>
+    </div>
+    <div id="owBody"></div>
+  </section>
+
+  <!-- RIWAYAT -->
+  <section class="sec" id="rw">
+    <div class="card">
+      <h3>Riwayat Perubahan &amp; Penghapusan</h3>
+      <p class="hint">Setiap data Pengajuan, Purchase, Download, Retur, Upload Stok, dan Barang Gudang yang diedit atau dihapus tercatat di sini. Data lama bisa <b>Dipulihkan</b> ke kondisi sebelum diedit / dihapus, atau riwayatnya dihapus permanen. Keduanya wajib memakai kode 6 digit.</p>
+      <div class="exf">
+        <div><label>Dari tanggal &amp; jam</label><div class="dt"><input type="date" id="rwFromD"><input class="tm24" id="rwFromT" placeholder="HH:MM" inputmode="numeric" maxlength="5" autocomplete="off" title="Format 24 jam, mis. 14:30"></div></div>
+        <div><label>Sampai tanggal &amp; jam</label><div class="dt"><input type="date" id="rwToD"><input class="tm24" id="rwToT" placeholder="HH:MM" inputmode="numeric" maxlength="5" autocomplete="off" title="Format 24 jam, mis. 14:30"></div></div>
+        <div><label>Menu</label><select id="rwMenu"><option value="">Semua</option><option value="PENGAJUAN">Pengajuan</option><option value="PURCHASE">Purchase</option><option value="DOWNLOAD">Download</option><option value="RETUR">Retur</option><option value="UPLOAD STOK">Upload Stok</option><option value="BARANG GUDANG">Barang Gudang</option></select></div>
+        <div><label>Aksi</label><select id="rwAct"><option value="">Semua</option><option value="edit">Diedit</option><option value="hapus">Dihapus</option></select></div>
+        <div><label>Pengajuan</label><select id="rwTh" data-th="Semua"></select></div>
+        <div><label>Status</label><select id="rwSt"><option value="">Semua</option><option value="aktif">Belum dipulihkan</option><option value="pulih">Sudah dipulihkan</option></select></div>
+        <div><label>Cari</label><input id="rwQ" placeholder="Produk / file / perubahan" autocomplete="off"></div>
+        <div class="xb"><button class="btn ghost sm" id="rwReset" type="button">Reset filter</button></div>
+      </div>
+      <div id="rwGrp"></div>
+    </div>
+  </section>
+
+  <!-- RETUR (form) -->
+  <section class="sec" id="rt">
+    <div class="card">
+      <h3>Input Form Retur</h3>
+      <p class="hint">Isi data pengembalian lalu tekan Submit. Data langsung masuk ke menu <b>Laporan Retur</b> dan tetap bisa diedit di sana. Isian bertanda <b>*</b> wajib diisi.</p>
+      <div class="rg">
+        <div><label>Resi Pengembalian *</label><input id="tResi" autocomplete="off" placeholder="Nomor resi pengembalian" style="text-transform:uppercase"></div>
+        <div><label>ID Pesanan *</label><input id="tOid" autocomplete="off" placeholder="ID pesanan marketplace" style="text-transform:uppercase"></div>
+        <div><label>No Tiket Pelaporan <span style="font-weight:400">(bila ada)</span></label><input id="tTiket" autocomplete="off" placeholder="Kosongkan jika tidak ada" style="text-transform:uppercase"></div>
+        <div><label>Marketplace</label><select id="tMp"><option value="">Pilih marketplace</option><option>Shopee</option><option>Tiktokshop</option><option>Lazada</option></select></div>
+        <div><label>Due Date</label><select id="tDueT"><option>Cek Berkala</option><option>Tanggal</option></select>
+          <div id="tDueW" hidden style="margin-top:8px"><input type="date" id="tDue"></div></div>
+        <div><label>Status</label><select id="tStatus"><option>On Progress</option><option>Failed</option><option>Done</option><option>Review</option></select></div>
+        <div><label>Nama Toko</label><input id="tToko" autocomplete="off" maxlength="60" placeholder="Nama toko"></div>
+        <div><label>Kompensasi (Rp)</label><input id="tKomp" type="text" value="" disabled placeholder="Diisi nanti di Laporan Retur (Edit)" title="Hanya bisa diisi di Laporan Retur saat Edit"></div>
+        <div class="full"><label>Deskripsi</label><textarea id="tDesk" rows="2" placeholder="Deskripsi singkat masalah"></textarea></div>
+        <div class="full"><label>Keterangan</label><textarea id="tKet" rows="4" placeholder="Keterangan lengkap / catatan tambahan"></textarea></div>
+      </div>
+      <div class="foot"><p class="msg" id="tMsg"></p><button class="btn" id="tSubmit" type="button">Submit</button></div>
+    </div>
+    <div class="card">
+      <h3>Input Massal Retur (Excel / CSV)</h3>
+      <p class="hint">Upload file Excel Anda apa adanya. Judul kolom yang dikenali: <code>Resi Pengembalian</code>, <code>ID Pesanan</code>, <code>No Tiket Pelaporan</code>, <code>Deskripsi</code>, <code>Due Date</code>, <code>Status</code>, <code>Nama Toko</code>, <code>Keterangan</code>, dan <code>Marketplace</code> (opsional). Kolom lain (mis. SEND) diabaikan, dan baris judul boleh tidak di baris pertama.</p>
+      <ul class="hint" style="margin:0 0 12px;padding-left:20px">
+        <li><b>Resi</b> dan <b>ID Pesanan</b> wajib; baris yang kosong salah satunya ditolak.</li>
+        <li><b>Due Date</b>: tanggal Excel, teks seperti "Monday, 09 November 2026", atau 20-11-2026 / 2026-11-20. Kosong atau "Cek Berkala" = Cek Berkala.</li>
+        <li><b>Status</b>: kotak centang dicentang = Done, tidak dicentang = On Progress. Teks On Progress / Failed / Done / Review juga bisa.</li>
+        <li>Kolom tanpa judul yang berisi nama toko otomatis dibaca sebagai Nama Toko.</li>
+        <li>Baris yang resi + ID pesanannya sudah ada dilewati; sebelum disimpan akan ada konfirmasi jumlah data.</li>
+      </ul>
+      <label>Marketplace untuk baris yang tidak punya kolom Marketplace</label>
+      <select id="tImpMp"><option value="">Kosongkan</option><option>Shopee</option><option>Tiktokshop</option><option>Lazada</option></select>
+      <label>Pilih file</label>
+      <input type="file" id="tImpFile" accept=".xlsx,.xls,.csv">
+      <button class="lnk" id="tTpl" type="button">Unduh contoh template CSV</button>
+      <div class="msg" id="tImpMsg" style="margin-top:12px"></div>
+    </div>
+  </section>
+
+  <!-- LAPORAN BANDING -->
+  <section class="sec" id="bd">
+    <div class="card">
+      <h3>Laporan Retur</h3>
+      <p class="hint">Semua data dari form Retur. Hari ini tampil di atas; hari sebelumnya masuk Riwayat per tahun &amp; bulan &amp; tanggal. Klik salah satu baris untuk melihat detail lengkapnya (pilih Edit atau Keluar), atau langsung klik tombol Edit di baris; mengubah tanggal / jam input wajib memakai kode 6 digit.</p>
+      <div class="exf">
+        <div><label>Dari tanggal &amp; jam input</label><div class="dt"><input type="date" id="bdFromD"><input class="tm24" id="bdFromT" placeholder="HH:MM" inputmode="numeric" maxlength="5" autocomplete="off" title="Format 24 jam, mis. 14:30"></div></div>
+        <div><label>Sampai tanggal &amp; jam input</label><div class="dt"><input type="date" id="bdToD"><input class="tm24" id="bdToT" placeholder="HH:MM" inputmode="numeric" maxlength="5" autocomplete="off" title="Format 24 jam, mis. 14:30"></div></div>
+        <div><label>Status</label><select id="bdSt"><option value="">Semua</option><option>On Progress</option><option>Failed</option><option>Done</option><option>Review</option></select></div>
+        <div><label>Marketplace</label><select id="bdMp"><option value="">Semua</option><option>Shopee</option><option>Tiktokshop</option><option>Lazada</option></select></div>
+        <div class="retadm" hidden><label>Nama Admin</label><select id="bdAdm" data-adm="Semua"></select></div>
+        <div><label>Jenis Due Date</label><select id="bdDue"><option value="">Semua</option><option>Cek Berkala</option><option>Tanggal</option></select></div>
+        <div><label>Due date dari tanggal</label><input type="date" id="bdDueFrom"></div>
+        <div><label>Due date sampai tanggal</label><input type="date" id="bdDueTo"></div>
+        <div><label>Nama toko</label><input id="bdToko" placeholder="Cari nama toko" autocomplete="off"></div>
+        <div class="xb"><button class="btn ghost sm" id="bdReset" type="button">Reset filter</button><button class="btn ghost sm" id="bdXls" type="button">Export Excel</button><button class="btn ghost sm" id="bdPdf" type="button">Export PDF</button><button class="btn ghost sm" data-rwgo="RETUR" type="button">Riwayat</button></div>
+      </div>
+      <div class="bds"><label for="bdQ">Cari</label><input id="bdQ" placeholder="Cari resi / ID pesanan / no tiket / deskripsi / keterangan..." autocomplete="off"></div>
+      <div id="bdGrp"></div>
+    </div>
+  </section>
+
+  <!-- PRODUK -->
+  <!-- BARANG RETUR (form) -->
+  <section class="sec" id="br">
+    <div class="card">
+      <h3>Form Barang Retur</h3>
+      <p class="hint">Barang retur / cancel yang kembali ke gudang. Kondisi <b>Baik / Kurang</b>: masuk ke Barang Retur, <b>Barang Gudang</b>, dan <b>Database Produk</b>. Kondisi <b>Rusak / Lecet</b>: hanya masuk ke Barang Retur.</p>
+      <label>Nama Barang</label>
+      <input id="brName" list="brNames" placeholder="Nama barang" autocomplete="off"><datalist id="brNames"></datalist>
+      <label>Varian <span style="font-weight:400">(warna, kosongkan jika tidak ada)</span></label>
+      <input id="brVar" list="brVars" placeholder="Varian / warna" autocomplete="off"><datalist id="brVars"></datalist>
+      <label>Qty (pcs)</label>
+      <input type="number" id="brQty" min="1" inputmode="numeric" placeholder="Jumlah">
+      <label>Kondisi Produk</label>
+      <select id="brCond"><option value="">Pilih kondisi</option><option>Baik</option><option>Kurang</option><option>Rusak</option><option>Lecet</option></select>
+      <div class="hint2" id="brCondHint"></div>
+      <label>Keterangan <span style="font-weight:400">(opsional)</span></label>
+      <textarea id="brKet" rows="3" placeholder="Catatan tambahan, mis. alasan retur / detail kerusakan"></textarea>
+      <div class="foot"><p class="msg" id="brMsg"></p><button class="btn" id="brSubmit" type="button">Submit</button></div>
+    </div>
+
+    <div class="card">
+      <h3>Barang Retur Bermasalah</h3>
+      <p class="hint">Semua barang retur yang sudah diinput, bisa difilter per tanggal, kondisi, admin, atau dicari. Pilih kondisi <b>Rusak</b> / <b>Lecet</b> untuk melihat barang bermasalah (tidak masuk Barang Gudang). Edit atau Hapus akan ditolak jika membuat stok gudang minus karena sebagian sudah dikeluarkan. Data lama tanpa kondisi dianggap layak pakai (Baik).</p>
+      <div class="exf">
+        <div><label>Dari tanggal &amp; jam</label><div class="dt"><input type="date" id="brFromD"><input class="tm24" id="brFromT" placeholder="HH:MM" inputmode="numeric" maxlength="5" autocomplete="off" title="Format 24 jam, mis. 14:30"></div></div>
+        <div><label>Sampai tanggal &amp; jam</label><div class="dt"><input type="date" id="brToD"><input class="tm24" id="brToT" placeholder="HH:MM" inputmode="numeric" maxlength="5" autocomplete="off" title="Format 24 jam, mis. 14:30"></div></div>
+        <div><label>Kondisi</label><select id="brFCond"><option value="">Semua</option><option>Baik</option><option>Kurang</option><option>Rusak</option><option>Lecet</option></select></div>
+        <div class="retadm" hidden><label>Nama Admin</label><select id="brFAdm" data-adm="Semua"></select></div>
+        <div><label>Cari</label><input id="brFQ" placeholder="CARI NAMA BARANG, VARIAN, KETERANGAN..." autocomplete="off"></div>
+        <div class="xb"><button class="btn ghost sm" id="brFReset" type="button">Reset filter</button></div>
+      </div>
+      <div id="brList"></div>
+    </div>
+  </section>
+
+  <!-- COD GAGAL (menu Retur) -->
+  <section class="sec" id="cf">
+    <div class="card">
+      <h3>Manifest Ekspedisi &amp; Data BigSeller</h3>
+      <p class="hint">Pilih tanggal dan Ekspedisi Manifest, isi No. Manifest lalu tekan <b>Proses Manifest</b>, kemudian upload Excel Big Seller (boleh banyak file). Data Big Seller yang di-upload langsung masuk ke grup harian (tanggal dari kolom AL), <b style="color:var(--bad)">merah</b> bila nomor manifest-nya kosong.</p>
+      <div class="cfg2">
+        <div>
+          <div class="cfdt">
+            <div><label>Tanggal dari</label><input type="date" id="cfMD"></div>
+            <div><label>Tanggal sampai</label><input type="date" id="cfMD2"></div>
+          </div>
+          <div class="hint" style="margin:6px 0 0">Tanggal sampai diisi bila manifest gabungan; resi masuk ke tanggal terakhir.</div>
+          <label>Ekspedisi Manifest</label>
+          <select id="cfMEks"></select>
+          <div class="hint" style="margin:6px 0 0">SPX: resi diawali <b>SPX</b>xxxx. J&amp;T Express: resi diawali <b>JY</b>xxxx. Cargo: resi diawali <b>570</b>xxxx (J&amp;T Cargo) atau <b>201</b>xxxx (SPX Cargo).</div>
+          <label>No. Manifest</label>
+          <textarea id="cfMtx" rows="8" placeholder="Tempel / isi semua No. Manifest di sini. Nomor resi dibaca otomatis."></textarea>
+          <div class="cfbtns"><button class="btn sm" id="cfMGo" type="button">Proses Manifest</button></div>
+          <div class="msg" id="cfMMsg"></div>
+        </div>
+        <div>
+          <label>Upload Data Big Seller</label>
+          <div class="mgdrop" id="cfBsDrop"><b>Tarik file Excel ke sini</b><span>atau</span><button class="btn sm" type="button" id="cfBsPick">Pilih file</button><small>Tanggal dibaca dari kolom AL. Ekspedisi dikenali otomatis dari awalan No. Resi. Boleh banyak file.</small><input type="file" id="cfBsFile" accept=".xlsx,.xls,.csv" multiple hidden></div>
+          <div class="msg" id="cfBMsg"></div>
+        </div>
+      </div>
+      <div id="cfCmp" hidden></div>
+    </div>
+    <div class="card">
+      <h3>Scan COD Gagal</h3>
+      <div class="cfform">
+        <input type="hidden" id="cfKrg">
+        <div><label>No. Resi Pengembalian</label><div class="cfin"><input id="cfResi" placeholder="Ketik jika Barcode / QR tidak bisa discan" autocomplete="off" autocapitalize="characters"><button class="btn" id="cfAdd" type="button">Tambah</button></div></div>
+      </div>
+      <div class="cfinfo" id="cfInfo"></div>
+      <div class="sncb"><div class="snv" id="cfBox"><video id="cfVid" playsinline muted hidden></video><div class="snfr" id="cfFr" hidden></div><button class="cfopen" id="cfCam" type="button" aria-label="Buka kamera scan"><svg viewBox="0 0 24 24" width="52" height="52" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l1.6-2.4h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.2" r="3.7"/></svg><span>Ketuk untuk scan</span></button></div><div class="cfbtns" style="justify-content:center"><span id="cfStopW" hidden><button class="btn ghost sm" id="cfCamStop" type="button">Tutup kamera</button><button class="btn ghost sm" id="cfTorch" type="button" hidden>Senter</button></span><button class="btn ghost sm" id="cfNewK" type="button">Mulai karung baru</button></div></div>
+      <div class="msg" id="cfMsg" style="margin-top:12px;text-align:center"></div>
+    </div>
+    <div class="card">
+      <h3>Hasil Scan COD Gagal</h3>
+      <p class="hint">Dikelompokkan per tanggal dan karung. <b style="color:var(--ok)">Hijau</b> = cocok dengan manifest, <b style="color:var(--bad)">merah</b> = ada di BigSeller tapi manifest kosong. Check Status dan Deskripsi bisa diedit langsung. Untuk edit / hapus banyak data (semua folder, termasuk J&amp;T): <b>HP</b> tahan barisnya sampai tertandai, <b>laptop</b> klik kanan lalu pilih <b>Tandai</b>. Setelah ada yang ditandai, pakai tombol di bagian atas (Pindahkan, Hapus, dan khusus J&amp;T: Sesuai / Hapus Cek Fisik).</p>
+      <div class="exf">
+        <div><label>Dari tanggal</label><input type="date" id="cfFD"></div>
+        <div><label>Sampai tanggal</label><input type="date" id="cfTD"></div>
+        <div><label>Ekspedisi</label><select id="cfFE"></select></div>
+        <div class="xb"><button class="btn ghost sm" id="cfFReset" type="button">Reset filter</button><button class="btn ghost sm" id="cfXls" type="button">Export Excel</button><button class="btn ghost sm" id="cfPdf" type="button">Export PDF</button></div>
+      </div>
+      <div class="bds"><label for="cfQ">Cari resi</label><input id="cfQ" placeholder="Cari nomor resi..." autocomplete="off" style="text-transform:uppercase"></div>
+      <div id="cfTabs"></div>
+      <div class="cffz" id="cfFz" hidden>
+        <h4>Cek Fisik J&amp;T</h4>
+        <div class="cffzg"><div><label>Tanggal dari</label><input type="date" id="cfFzD0"></div><div><label>Tanggal sampai</label><input type="date" id="cfFzD1"></div></div>
+        <label>No. Resi untuk cek fisik (boleh banyak, pisahkan dengan baris baru, spasi, atau koma)</label>
+        <textarea id="cfFzTx" rows="4" placeholder="Tempel atau ketik No. Resi di sini..."></textarea>
+        <div class="cfbtns"><button class="btn sm" id="cfFzGo" type="button">Submit</button></div>
+        <div class="msg" id="cfFzMsg"></div>
+      </div>
+      <div class="cfbulk" id="cfBulk" hidden><b id="cfBulkN"></b><button class="btn sm" id="cfBulkMove" type="button">Edit / Pindahkan</button><button class="btn ghost sm" id="cfBulkOk" type="button" hidden>Sesuai</button><button class="btn ghost sm" id="cfBulkNo" type="button" hidden>Batal Sesuai</button><button class="btn ghost sm" id="cfBulkFz" type="button" hidden>Hapus Cek Fisik</button><button class="btn ghost sm" id="cfBulkDel" type="button">Hapus</button><button class="btn ghost sm" id="cfBulkClr" type="button">Batal tandai</button></div>
+      <div id="cfGrp"></div>
+    </div>
+  </section>
+
+  <!-- SCAN (Packing & Owner) -->
+  <section class="sec" id="scn">
+    <div class="card">
+      <h3>Scan Barcode / QR</h3>
+      <p class="hint">Ketuk ikon kamera lalu arahkan ke Barcode / QR. Bunyi <b>pip</b> = berhasil tersimpan, bunyi <b>tetot</b> = gagal / duplikat. Hasil masuk ke menu <b>Data Scanner</b>. Daftar di bawah hanya menampilkan hasil scan milik akun Anda sendiri.</p>
+      <input id="snIn" class="sr" inputmode="none" autocomplete="off" autocapitalize="characters" aria-label="Input alat scanner">
+      <div class="sncw"><button class="sncam" id="snCam" type="button" aria-label="Buka kamera scan" title="Buka kamera scan"><svg viewBox="0 0 24 24" width="56" height="56" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l1.6-2.4h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.2" r="3.7"/></svg></button></div>
+      <div id="snCamBox" class="sncb" hidden><div class="snv"><video id="snVid" playsinline muted></video><div class="snfr"></div></div><div style="text-align:center"><button class="btn ghost sm" id="snCamStop" type="button">Tutup kamera</button></div></div>
+      <div class="msg" id="snMsg" style="margin-top:12px"></div>
+    </div>
+    <div class="card">
+      <h3>Hasil Scan Saya Hari Ini</h3>
+      <div id="snList"></div>
+    </div>
+  </section>
+
+  <!-- DATA PENJUALAN (hanya Owner & Admin) -->
+  <section class="sec" id="dj">
+    <div class="card">
+      <h3>Upload Data Penjualan</h3>
+      <p class="hint">Upload Excel BigSeller (Order Package). Yang diambil: No. Resi, Nama Produk, Nama Variasi, Jumlah, Jasa Kirim, Marketplace, dan Toko. Boleh banyak file; resi yang sama diperbarui.</p>
+      <div class="mgdrop" id="djDrop"><b>Tarik file Excel ke sini</b><span>atau</span><button class="btn sm" type="button" id="djPick">Pilih file</button><input type="file" id="djFile" accept=".xlsx,.xls,.csv" multiple hidden></div>
+      <div class="msg" id="djMsg" style="margin-top:12px"></div>
+    </div>
+    <div class="card" style="margin-top:20px">
+      <h3>Data Penjualan</h3>
+      <div class="cfcmpf" style="grid-template-columns:2fr 1fr 1fr 1fr">
+        <div><label>Cari resi / produk / variasi / toko</label><input id="djQ" placeholder="Cari..." autocomplete="off"></div>
+        <div><label>Marketplace</label><select id="djMp"></select></div>
+        <div><label>Jasa kirim</label><select id="djKirim"></select></div>
+        <div><label>Toko</label><select id="djToko"></select></div>
+      </div>
+      <div class="cfbtns"><button class="btn ghost sm" id="djReload" type="button">Muat ulang</button><button class="btn ghost sm" id="djClear" type="button">Hapus semua data</button></div>
+      <div id="djList" style="margin-top:14px"></div>
+    </div>
+  </section>
+
+  <!-- DATA SCANNER (hanya Owner & Packing) -->
+  <section class="sec" id="sc">
+    <div class="card">
+      <h3>Upload Data Scanner</h3>
+      <p class="hint">Tarik &amp; lepas (drag and drop) file <b>PDF</b> atau <b>Excel</b> hasil scan. Boleh banyak file sekaligus, semua sheet Excel ikut dibaca. Urutan kolom: <b>A = No.</b>, <b>B = No. Resi</b>, <b>C = Waktu Scan</b>, <b>D = PIC</b>, <b>E = Ekspedisi</b>. Format Excel lama (per ekspedisi atau 3 kolom) tetap bisa diupload.</p>
+      <ul class="hint" style="margin:0 0 12px;padding-left:20px">
+        <li>Jam scan dibaca sebagai waktu <b>WIB</b>. Format yang dikenali: sel tanggal Excel, <code>2026-11-20 14:05:33</code>, atau <code>20/11/2026 14:05</code>. Penulisan PIC dirapikan otomatis (mis. <code>YANA - RANI</code> menjadi <code>YANA-RANI</code>).</li>
+        <li>Setelah file dibaca, tampil <b>laporan status</b> dulu: <b>Baru</b>, <b>Double</b> (resi + jam scan yang sama, sudah ada di database atau dobel antar file / sheet), <b>Resi sama, jam beda</b>, dan <b>Ditolak</b>. Data baru baru disimpan setelah klik <b>Simpan</b>.</li>
+        <li>Karena double dilewati otomatis, file yang sama aman di-upload dua kali.</li>
+      </ul>
+      <div class="mgdrop" id="scDrop"><b>Tarik file ke sini</b><span>atau</span><button class="btn sm" type="button" data-scpick>Pilih file</button><small>PDF, XLSX, XLS, CSV. Boleh pilih banyak file sekaligus.</small><input type="file" id="scFile" accept=".pdf,.xlsx,.xls,.csv" multiple hidden></div>
+      <label>Baris yang jam scan-nya kosong</label>
+      <select id="scNoTime"><option value="reject">Tolak dan laporkan (tidak disimpan)</option><option value="day">Simpan dengan tanggal sheet, jam 00:00:00</option></select>
+      <label>Tanggal untuk baris yang jam scan-nya tanpa tanggal <span style="font-weight:400">(opsional, kosong = hari ini)</span></label>
+      <input type="date" id="scDefD">
+      <div class="msg" id="scMsg" style="margin-top:12px"></div>
+      <div id="scRep"></div>
+    </div>
+    <div class="card">
+      <h3>Data Scanner</h3>
+      <p class="hint">Semua data scan dari Excel. Hari ini tampil di atas; hari sebelumnya masuk Riwayat per tahun &amp; bulan &amp; tanggal (klik panah untuk membuka / menyembunyikan).</p>
+      <div class="exf">
+        <div><label>Dari tanggal &amp; jam scan</label><div class="dt"><input type="date" id="scFromD"><input class="tm24" id="scFromT" placeholder="HH:MM" inputmode="numeric" maxlength="5" autocomplete="off" title="Format 24 jam, mis. 14:30"></div></div>
+        <div><label>Sampai tanggal &amp; jam scan</label><div class="dt"><input type="date" id="scToD"><input class="tm24" id="scToT" placeholder="HH:MM" inputmode="numeric" maxlength="5" autocomplete="off" title="Format 24 jam, mis. 14:30"></div></div>
+        <div><label>PIC</label><select id="scPic"><option value="">Semua</option></select></div><div><label>Ekspedisi</label><select id="scEks"><option value="">Semua</option></select></div><div><label>Urutan tampilan</label><select id="scSort"><option value="grp">Ekspedisi → PIC → jam scan</option><option value="time">Jam scan (terbaru dulu)</option></select></div>
+        <div><label>Resi double</label><select id="scDup"><option value="">Semua resi</option><option value="d">Hanya resi double</option><option value="u">Hanya resi unik</option></select></div>
+        <div class="xb"><button class="btn ghost sm" id="scReset" type="button">Reset filter</button><button class="btn ghost sm" id="scXls" type="button">Export Excel</button><button class="btn ghost sm" id="scPdf" type="button">Export PDF</button></div>
+      </div>
+      <div class="bds"><label for="scQ">Cari resi</label><input id="scQ" placeholder="Cari nomor resi (boleh tempel beberapa resi sekaligus)..." autocomplete="off" style="text-transform:uppercase"></div>
+      <div id="scGrp"></div>
+    </div>
+  </section>
+
+  <!-- BARANG GUDANG -->
+  <section class="sec" id="gd">
+    <div class="cols2">
+      <div class="card">
+        <h3>Input Barang Gudang Satuan</h3>
+        <p class="hint">Isi <b>No. SKU</b> atau <b>Nama Produk</b> (tidak harus dua-duanya). Bila No. SKU diisi, nama produk dan varian otomatis mengikuti Database Produk. Varian dan Qty menyesuaikan.</p>
+        <label>No. SKU <span style="font-weight:400">(opsional bila Nama Produk diisi)</span></label>
+        <input id="gdISku" placeholder="Contoh: BKFIZR-100001" autocomplete="off">
+        <div class="hint2" id="gdIHint"></div>
+        <label>Nama Produk <span style="font-weight:400">(opsional bila No. SKU diisi)</span></label>
+        <input id="gdIName" list="brNames" placeholder="Contoh: BAK KOPLING FIZR" autocomplete="off">
+        <label>Varian <span style="font-weight:400">(opsional)</span></label>
+        <input id="gdIVar" list="brVars" placeholder="Contoh: HITAM" autocomplete="off">
+        <label>Qty</label>
+        <input type="number" id="gdIQty" min="1" inputmode="numeric" placeholder="Jumlah (pcs)">
+        <div class="foot"><div class="msg" id="gdIMsg"></div><button class="btn" id="gdISave" type="button">Simpan Produk</button></div>
+      </div>
+      <div class="card">
+        <h3>Input Barang Gudang Massal (Excel / CSV)</h3>
+        <p class="hint">Kolom: <code>SKU</code>, <code>Produk</code>, <code>Varian</code>, <code>Qty</code>. Satu baris per barang. SKU atau Produk boleh salah satu yang diisi. Qty ditambahkan ke stok gudang yang sudah ada.</p>
+        <button class="btn ghost sm" id="gdTpl" type="button">Unduh Template CSV</button>
+        <label>Pilih file</label>
+        <input type="file" id="gdImpFile" accept=".xlsx,.xls,.csv">
+        <div class="msg" id="gdImpMsg" style="margin-top:12px"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Barang Gudang</h3>
+      <p class="hint">Daftar barang retur / cancel yang tersimpan di gudang. <b>Cari dulu di sini sebelum mengajukan barang</b>, supaya barang retur terpakai dan tidak menumpuk.</p>
+      <input id="gdSearch" placeholder="CARI NAMA BARANG ATAU VARIAN..." autocomplete="off">
+      <label class="chk"><input type="checkbox" id="gdAll"> Tampilkan juga barang yang stoknya sudah habis</label>
+      <div id="gdList"></div>
+    </div>
+  </section>
+
+  <section class="sec" id="pr">
+    <div class="cols2">
+      <div class="card">
+        <h3>Input Produk Satuan</h3>
+        <p class="hint">Isi No. SKU, Nama Produk, dan Varian (warna). Varian boleh dikosongkan jika produk tidak punya varian. Setelah disimpan, produk masuk ke Database Produk beserta Barcode dan QR dari No. SKU.</p>
+        <label>No. SKU</label>
+        <input id="pSku" placeholder="Contoh: BKFIZR-100001" autocomplete="off">
+        <label>Nama Produk</label>
+        <input id="pName" placeholder="Contoh: BAK KOPLING FIZR" autocomplete="off">
+        <label>Varian <span style="font-weight:400">(warna, opsional)</span></label>
+        <input id="pVar" placeholder="Contoh: HITAM" autocomplete="off">
+        <div class="foot"><div class="msg" id="pMsg"></div><button class="btn" id="saveP" type="button">Simpan Produk</button></div>
+      </div>
+      <div class="card">
+        <h3>Input Produk Massal (Excel / CSV)</h3>
+        <p class="hint">Kolom: <code>SKU</code>, <code>Produk</code>, <code>Varian</code>. Satu baris per SKU. Upload berulang aman: SKU yang sudah ada dilewati (tidak dobel). Barcode dan QR dibuat otomatis dari SKU.</p>
+        <button class="btn ghost sm" id="tpl" type="button">Unduh Template CSV</button>
+        <label>Pilih file</label>
+        <input type="file" id="impFile" accept=".xlsx,.xls,.csv">
+        <div class="msg" id="impMsg" style="margin-top:12px"></div>
+      </div>
+    </div>
+    <div class="card" style="margin-top:20px">
+      <h3>Database Produk</h3>
+      <p class="hint">Edit atau hapus produk memakai kode verifikasi.</p>
+      <button class="btn ghost sm" id="pClear" type="button" style="margin-bottom:12px">Hapus Semua Data Database Produk</button>
+      <input id="pSearch" placeholder="CARI SKU, NAMA PRODUK, ATAU VARIAN..." autocomplete="off">
+      <div id="pList"></div>
+    </div>
+    <div class="card" style="margin-top:20px">
+      <h3>List Produk Inputan</h3>
+      <p class="hint">Produk baru yang diketik dari Form Pengajuan dan belum ada di Database Produk. Hanya Owner yang dapat menghapus.</p>
+      <div id="pInpList"></div>
+    </div>
+  </section>
+  <!-- ADMIN > HITUNGAN (Owner) -->
+  <section class="sec" id="hg">
+    <div class="card">
+      <div class="hg-bar"><div class="cftabs" id="hgTabs"><button type="button" class="cftab on" data-hgpf="tiktok">Tiktok</button><button type="button" class="cftab" data-hgpf="shopee">Shopee</button></div><button type="button" class="btn ghost hg-pen" id="hgPen" title="Edit Acuan Hitung" aria-label="Edit Acuan Hitung">✏️</button></div>
+      <div id="hgForm" class="hg-form">
+        <label>Nama Toko</label>
+        <select id="hgToko"></select>
+        <label>Nama Produk</label>
+        <div id="hgProd"></div>
+        <div class="hg-g2">
+          <div><label>Variasi</label><select id="hgVar" disabled><option value="">Pilih produk dulu</option></select></div>
+          <div><label>Berat</label><div class="hg-in"><input id="hgKg" inputmode="decimal" autocomplete="off" placeholder="0"><span class="sf">Kg</span></div></div>
+        </div>
+        <div class="hg-g3">
+          <div><label>Biaya Admin</label><div class="hg-in"><input id="hgAdmin" inputmode="decimal" autocomplete="off" placeholder="0"><span class="sf">%</span></div></div>
+          <div><label>Biaya Ongkir</label><div class="hg-in"><input id="hgOngkir" inputmode="decimal" autocomplete="off" placeholder="0"><span class="sf">%</span></div></div>
+          <div class="sp-only"><label>Cashback</label><div class="hg-in"><input id="hgCashP" inputmode="decimal" autocomplete="off" placeholder="0"><span class="sf">%</span></div></div>
+          <div><label>Affiliasi</label><div class="hg-in"><input id="hgAff" inputmode="decimal" autocomplete="off" placeholder="0"><span class="sf">%</span></div></div>
+          <div><label>Biaya Kemasan</label><div class="hg-in"><span class="pf">Rp.</span><input id="hgKemasan" class="hgpl" inputmode="numeric" autocomplete="off" placeholder="0"></div></div>
+          <div><label id="hgKirimL">Pengiriman</label><div class="hg-in"><span class="pf">Rp.</span><input id="hgKirim" class="hgpl" inputmode="numeric" autocomplete="off" readonly tabindex="-1" placeholder="0"></div></div>
+          <div><label>ROI</label><div class="hg-in"><input id="hgRoi" inputmode="decimal" autocomplete="off" placeholder="0"></div></div>
+        </div>
+        <div class="hg-hj">
+          <div class="hg-min"><label>Minimum Pemesanan</label><div class="hg-in hg-y"><input id="hgMin" inputmode="numeric" autocomplete="off" value="1" placeholder="1"></div></div>
+          <div class="hg-uang"><label>Uang Diinginkan</label><div class="hg-in hg-y"><span class="pf">Rp.</span><input id="hgUang" class="hgpl" inputmode="numeric" autocomplete="off" placeholder="0"></div></div>
+          <div class="hg-camp"><label>Campaign</label><div class="hg-in"><input id="hgCamp" inputmode="decimal" autocomplete="off" placeholder="0"><span class="sf">%</span></div></div>
+        </div>
+        <label>Harga Jual</label>
+        <button type="button" class="hg-out" id="hgOut" title="Klik untuk menyalin"><b id="hgOutV">-</b><small id="hgOutS">Klik untuk menyalin</small></button>
+        <div class="hint2" id="hgEst"></div>
+        <div class="hg-opt">
+          <div><label class="chk"><input type="checkbox" id="hgCa"> Additional (%)</label><div class="hg-in" id="hgAW" hidden><input id="hgAp" inputmode="decimal" autocomplete="off" placeholder="0"><span class="sf">%</span></div></div>
+          <div><label class="chk"><input type="checkbox" id="hgCb"> Additional Rp.</label><div class="hg-in" id="hgBW" hidden><span class="pf">Rp.</span><input id="hgAr" class="hgpl" inputmode="numeric" autocomplete="off" placeholder="0"></div></div>
+          <div><label class="chk"><input type="checkbox" id="hgCc"> Adjustment</label><div class="hg-in" id="hgCW" hidden><span class="pf">Rp.</span><input id="hgAj" class="hgpl" inputmode="numeric" autocomplete="off" placeholder="0"></div></div>
+        </div>
+        <button type="button" class="btn hg-sub" id="hgSubmit">Submit</button>
+        <div class="msg" id="hgMsg"></div>
+        <div class="hint2" id="hgNote">Biaya dihitung dari Total Pendapatan TikTok (setelah diskon penjual). Growth Xtra dan PPh 22 diatur di ✏️.</div>
+      </div>
+    </div>
+    <div class="card" id="hgHistCard" style="margin-top:20px">
+      <h3>Riwayat Hitungan</h3>
+      <input id="hgQ" placeholder="CARI NAMA BARANG..." autocomplete="off">
+      <div id="hgHist"></div>
+    </div>
+  </section>
+  <!-- HISTORY (gabungan Download + Riwayat) -->
+  <section class="sec" id="hs">
+    <div class="card">
+      <h3>History</h3>
+      <p class="hint">Semua jejak aktivitas dalam satu daftar: setiap <b>Export Excel / PDF</b> (Download) beserta isi datanya, dan setiap data Pengajuan, Purchase, Retur, Upload Stok, serta Barang Gudang yang <b>diedit atau dihapus</b>. Data yang diedit / dihapus bisa <b>Dipulihkan</b>, atau riwayatnya dihapus permanen; keduanya wajib memakai kode 6 digit. Hari ini tampil di atas; hari sebelumnya otomatis masuk per tahun, bulan, dan tanggal. Tombol Export di bawah mengunduh file-file Download sesuai filter.</p>
+      <div class="exf">
+        <div><label>Dari tanggal &amp; jam</label><div class="dt"><input type="date" id="hsFromD"><input class="tm24" id="hsFromT" placeholder="HH:MM" inputmode="numeric" maxlength="5" autocomplete="off" title="Format 24 jam, mis. 14:30"></div></div>
+        <div><label>Sampai tanggal &amp; jam</label><div class="dt"><input type="date" id="hsToD"><input class="tm24" id="hsToT" placeholder="HH:MM" inputmode="numeric" maxlength="5" autocomplete="off" title="Format 24 jam, mis. 14:30"></div></div>
+        <div><label>Menu</label><select id="hsMenu"><option value="">Semua</option><option value="PENGAJUAN">Pengajuan</option><option value="PURCHASE">Purchase</option><option value="DOWNLOAD">Download</option><option value="RETUR">Retur</option><option value="UPLOAD STOK">Upload Stok</option><option value="BARANG GUDANG">Barang Gudang</option></select></div>
+        <div><label>Aksi</label><select id="hsAct"><option value="">Semua</option><option value="download">Download</option><option value="edit">Diedit</option><option value="hapus">Dihapus</option></select></div>
+        <div><label>Pengajuan</label><select id="hsTh" data-th="Semua"></select></div>
+        <div><label>Asal Barang (Download)</label><select id="hsSrc" data-src="Semua"></select></div>
+        <div class="ownadm" hidden><label>Nama Admin</label><select id="hsAdm" data-adm="Semua"></select></div>
+        <div><label>Format (Download)</label><select id="hsFmt"><option value="">Semua</option><option value="Excel">Excel</option><option value="PDF">PDF</option></select></div>
+        <div><label>Status</label><select id="hsSt"><option value="">Semua</option><option value="aktif">Belum dipulihkan</option><option value="pulih">Sudah dipulihkan</option></select></div>
+        <div><label>Cari</label><input id="hsQ" placeholder="Produk / file / perubahan" autocomplete="off"></div>
+        <div class="xb"><button class="btn ghost sm" id="hsReset" type="button">Reset filter</button><button class="btn ghost sm" id="hsXls" type="button">Export Excel</button><button class="btn ghost sm" id="hsPdf" type="button">Export PDF</button></div>
+      </div>
+      <div id="hsGrp"></div>
+    </div>
+  </section>
+
+  <!-- PROFIL (dibuka dari nama akun di pojok kanan atas) -->
+  <section class="sec" id="pf"></section>
+</main>
+
+<button type="button" id="toTop" class="totop" aria-label="Ke atas" title="Ke atas" hidden>↑</button>
+
+<!-- LOGIN ADMIN -->
+<div class="auth" id="auth" hidden><div class="abox">
+  <div class="alogo">🛍️</div>
+  <h2>Online - Eko</h2>
+  <div class="atabs"><button type="button" data-a="in" class="on">Masuk</button><button type="button" data-a="up">Daftar</button></div>
+  <form id="fLogin" autocomplete="on">
+    <label>Username</label><input id="lUser" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="username">
+    <label>Password</label><div style="position:relative"><input id="lPass" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="password" style="padding-right:46px"><button type="button" id="lEye" aria-label="Lihat password" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;font-size:18px;cursor:pointer;padding:6px 8px">👁</button></div>
+    <button class="btn" type="submit" style="width:100%;margin-top:18px">Masuk</button>
+  </form>
+  <form id="fSignup" autocomplete="on" hidden>
+    <label>Nama</label><input id="sName" autocomplete="name" placeholder="NAMA LENGKAP / NAMA PANGGILAN">
+    <label>Username (untuk login)</label><input id="sUser" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="huruf kecil, angka, . _ -">
+    <label>Password</label><input id="sPass" type="password" autocomplete="new-password" placeholder="minimal 4 karakter">
+    <button class="btn" type="submit" style="width:100%;margin-top:18px">Daftar &amp; Masuk</button>
+  </form>
+  <div class="msg" id="aMsg"></div>
+  <button class="guest" id="guestBtn" type="button">🔒 Masuk tanpa akun</button>
+  <p class="hint2" style="text-align:center">Tanpa akun, nama admin tidak tercatat pada data yang Anda submit.</p>
+</div></div>
+
+<!-- MODAL EDIT PENGAJUAN -->
+<!-- MODAL INFO RESI (Scan Packing) -->
+<div class="modal" id="snMdl" hidden><div class="box" style="max-width:640px">
+  <h3>Info Resi</h3>
+  <div id="snMdlBody" style="margin-top:10px"></div>
+  <div class="acts"><button class="btn" id="snMdlOk" type="button">Tutup</button></div>
+</div></div>
+
+<div class="modal" id="rmdl" hidden><div class="box">
+  <h3>Edit Pengajuan</h3>
+  <label>Produk</label><div id="rProdBox"></div>
+  <label>Varian</label>
+  <div class="vsel" id="rVsel"><span class="sw" id="rSw"></span><select id="rVar"></select></div>
+  <div id="rNew" hidden>
+    <div class="nv"><input id="rVarName" placeholder="KETIK WARNA, MIS. MERAH" autocomplete="off"><input type="color" id="rVarCol" value="#4a7bd0" title="Warna"></div>
+    <div class="hint2">Warna baru otomatis masuk ke database produk. Warna terisi otomatis dari nama.</div>
+  </div>
+  <button type="button" class="lnk" id="rToggle">+ Warna baru</button>
+  <div class="row">
+    <div><label>Ada (pcs)</label><input id="rAda" disabled></div>
+    <div><label>Diminta (pcs)</label><input type="number" id="rMin" min="1" inputmode="numeric"></div>
+  </div>
+  <label>Asal</label><select id="rSrc" data-src="Pilih asal barang"></select>
+  <label>Pengajuan</label><select id="rTh" data-th="Pilih tahap"></select>
+  <label>Nama Admin</label><select id="rAdm" data-adm="Pilih nama admin"></select>
+  <div class="row">
+    <div><label>Tanggal</label><input type="date" id="rD"></div>
+    <div><label>Jam</label><input class="tm24" id="rT" placeholder="HH:MM" inputmode="numeric" maxlength="5" autocomplete="off" title="Format 24 jam, mis. 14:30"></div>
+  </div>
+  <div class="hint2" id="rDTHint"></div>
+  <label>Kode 6 digit <span style="font-weight:400">(wajib jika tanggal / jam diubah)</span></label><input id="rCode" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="••••••">
+  <div class="msg" id="rMsg"></div>
+  <div class="acts"><button class="btn ghost" id="rCancel" type="button">Batal</button><button class="btn" id="rSave" type="button">Simpan</button></div>
+</div></div>
+
+<!-- MODAL EDIT INPUT (jam input produk yang sama) -->
+<div class="modal" id="hmdl" hidden><div class="box">
+  <h3>Edit Input Pengajuan</h3>
+  <div class="hint2" id="hInfo"></div>
+  <label>Jumlah diajukan (pcs)</label><input type="number" id="hN" min="1" inputmode="numeric">
+  <div class="row">
+    <div><label>Tanggal input</label><input type="date" id="hD"></div>
+    <div><label>Jam</label><input class="tm24" id="hT" placeholder="HH:MM" inputmode="numeric" maxlength="5" autocomplete="off" title="Format 24 jam, mis. 14:30"></div>
+  </div>
+  <label>Kode 6 digit <span style="font-weight:400">(wajib jika tanggal / jam diubah)</span></label><input id="hCode" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="••••••">
+  <div class="msg" id="hMsg"></div>
+  <div class="acts"><button class="btn ghost" id="hCancel" type="button">Batal</button><button class="btn" id="hSave" type="button">Simpan</button></div>
+</div></div>
+
+<!-- MODAL EDIT PRODUK -->
+<div class="modal" id="pmdl" hidden><div class="box">
+  <h3>Edit Produk</h3>
+  <label>No. SKU</label><input id="pESku" autocomplete="off">
+  <label>Nama Produk</label><input id="pEName" autocomplete="off">
+  <label>Varian <span style="font-weight:400">(warna, kosongkan jika tidak ada)</span></label><input id="pEVar" autocomplete="off">
+  <label>Kode verifikasi</label><input id="pECode" type="password" autocomplete="off" inputmode="numeric">
+  <div class="hint2">Perubahan nama produk atau varian juga diterapkan ke data Pengajuan dan Purchase yang sudah ada. Jika nama diganti ke produk lain yang sudah ada, varian ini dipindahkan ke produk tersebut.</div>
+  <div class="msg" id="pEMsg"></div>
+  <div class="acts"><button class="btn ghost" id="pECancel" type="button">Batal</button><button class="btn" id="pESave" type="button">Simpan</button></div>
+</div></div>
+
+<!-- MODAL KATA SANDI ACUAN HITUNG -->
+<div class="modal hg-pin" id="hgpin" hidden><div class="box">
+  <h3>🔒 Acuan Hitung</h3>
+  <p class="hint">Masukkan kata sandi 4 digit.</p>
+  <input id="hgPinIn" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="••••" style="text-align:center;letter-spacing:8px;font-size:22px">
+  <div class="msg" id="hgPinMsg"></div>
+  <div class="acts"><button class="btn ghost" id="hgPinCancel" type="button">Batal</button><button class="btn" id="hgPinOk" type="button">Buka</button></div>
+</div></div>
+
+<!-- MODAL ACUAN HITUNG -->
+<div class="modal" id="hgmdl" hidden><div class="box hg-box">
+  <h3>Acuan Hitung <span id="hgmPf"></span></h3>
+  <div id="hgmList"></div>
+  <div class="msg" id="hgmMsg"></div>
+  <div class="acts"><button class="btn ghost" id="hgmCancel" type="button">Batal</button><button class="btn" id="hgmSave" type="button">Simpan</button></div>
+</div></div>
+
+<!-- MODAL KODE DASHBOARD KHUSUS -->
+<div class="modal" id="gmdl" hidden><div class="box">
+  <h3>🔒 Dashboard Khusus</h3>
+  <p class="hint">Menu ini khusus pemilik. Masukkan kode verifikasi.</p>
+  <input id="gCode" type="password" inputmode="numeric" autocomplete="off" placeholder="Kode verifikasi">
+  <div class="msg" id="gMsg"></div>
+  <div class="acts"><button class="btn ghost" id="gCancel" type="button">Batal</button><button class="btn" id="gOk" type="button">Masuk</button></div>
+</div></div>
+
+<!-- MODAL RESET PASSWORD ADMIN -->
+<div class="modal" id="rpmdl" hidden><div class="box">
+  <h3>Reset Password Admin</h3>
+  <div class="hint2" id="rpInfo"></div>
+  <label>Password baru</label><input id="rpPass" type="text" autocomplete="off" placeholder="Minimal 4 karakter">
+  <div class="msg" id="rpMsg"></div>
+  <div class="acts"><button class="btn ghost" id="rpCancel" type="button">Batal</button><button class="btn" id="rpOk" type="button">Simpan</button></div>
+</div></div>
+
+<!-- MODAL YAKIN / BATAL -->
+<div class="modal" id="ymdl" hidden><div class="box">
+  <h3>Hapus data?</h3>
+  <p style="margin:12px 0 0" id="yText"></p>
+  <div class="acts"><button class="btn ghost" id="yNo" type="button">Batal</button><button class="btn" id="yYes" type="button" style="background:var(--bad)">Yakin</button></div>
+</div></div>
+
+<!-- MODAL KODE (riwayat) -->
+<div class="modal" id="kmdl" hidden><div class="box">
+  <h3 id="kTitle"></h3>
+  <div class="hint2" id="kInfo"></div>
+  <label>Kode 6 digit</label><input id="kCode" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="••••••">
+  <div class="msg" id="kMsg"></div>
+  <div class="acts"><button class="btn ghost" id="kCancel" type="button">Batal</button><button class="btn" id="kOk" type="button">Lanjut</button></div>
+</div></div>
+
+<!-- MODAL EDIT WAKTU DOWNLOAD -->
+<div class="modal" id="lmdl" hidden><div class="box">
+  <h3>Edit Waktu Download</h3>
+  <div class="hint2" id="lInfo" style="word-break:break-all"></div>
+  <div class="row">
+    <div><label>Tanggal</label><input type="date" id="lD"></div>
+    <div><label>Jam</label><input class="tm24" id="lT" placeholder="HH:MM" inputmode="numeric" maxlength="5" autocomplete="off" title="Format 24 jam, mis. 14:30"></div>
+  </div>
+  <label>Kode 6 digit <span style="font-weight:400">(wajib jika tanggal / jam diubah)</span></label><input id="lCode" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="••••••">
+  <div class="msg" id="lMsg"></div>
+  <div class="acts"><button class="btn ghost" id="lCancel" type="button">Batal</button><button class="btn" id="lSave" type="button">Simpan</button></div>
+</div></div>
+
+<!-- MODAL DETAIL LAPORAN RETUR -->
+<!-- MODAL DETAIL BARANG GUDANG -->
+<div class="modal" id="gdmdl" hidden><div class="box dbox">
+  <h3 id="gdTitle"></h3>
+  <div class="gdsum"><span class="tag in">Tersedia: <b id="gdQty">0</b> pcs</span><span class="tag">Total masuk: <b id="gdInT">0</b> pcs</span><span class="tag out">Total keluar: <b id="gdOutT">0</b> pcs</span><span class="tag">Jumlah catatan: <b id="gdNum">0</b></span></div>
+  <div class="tw" id="gdHist"></div>
+  <label>Ambil / keluarkan dari gudang</label>
+  <div class="row"><div><input type="number" id="gdOutQty" min="1" inputmode="numeric" placeholder="Qty"></div><div style="flex:2"><input id="gdOutNote" placeholder="Keterangan (opsional), mis. untuk pesanan..." autocomplete="off"></div></div>
+  <div class="msg" id="gdMsg"></div>
+  <div class="acts"><button class="btn ghost" id="gdClose" type="button">Keluar</button><button class="btn" id="gdOut" type="button">Keluarkan</button></div>
+</div></div>
+
+<div class="modal" id="tdmdl" hidden><div class="box dbox">
+  <h3>Detail Retur</h3>
+  <div id="tdBody"></div>
+  <div class="acts"><button class="btn ghost" id="tdClose" type="button">Keluar</button><button class="btn wa" id="tdWa" type="button" hidden>Reminder WhatsApp</button><button class="btn" id="tdEdit" type="button">Edit</button></div>
+</div></div>
+
+<!-- MODAL NOMOR WHATSAPP (reminder, khusus Owner) -->
+<div class="modal" id="wamdl" hidden><div class="box">
+  <h3>Reminder WhatsApp</h3>
+  <div class="hint2">Masukkan nomor WhatsApp tujuan. Pesan reminder akan dibuka di WhatsApp dan tinggal dikirim.</div>
+  <label>Nomor WhatsApp</label><input id="waNum" type="tel" inputmode="tel" list="waList" autocomplete="off" placeholder="Contoh: 0812xxxxxxxx atau +62812xxxxxxxx">
+  <datalist id="waList"></datalist>
+  <div id="waChips"></div>
+  <div class="msg" id="waMsg"></div>
+  <div class="acts"><button class="btn ghost" id="waCancel" type="button">Batal</button><button class="btn wa" id="waOk" type="button">Kirim ke WhatsApp</button></div>
+</div></div>
+
+<!-- MODAL EDIT LAPORAN BANDING -->
+<div class="modal" id="tmdl" hidden><div class="box">
+  <h3>Edit Laporan Retur</h3>
+  <div class="row">
+    <div><label>Tanggal input</label><input type="date" id="tmD"></div>
+    <div><label>Jam</label><input class="tm24" id="tmT" placeholder="HH:MM" inputmode="numeric" maxlength="5" autocomplete="off" title="Format 24 jam, mis. 14:30"></div>
+  </div>
+  <label>Kode 6 digit <span style="font-weight:400">(wajib jika tanggal / jam diubah)</span></label><input id="tmCode" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="••••••">
+  <label>Resi Pengembalian *</label><input id="tmResi" autocomplete="off" style="text-transform:uppercase">
+  <label>ID Pesanan *</label><input id="tmOid" autocomplete="off" style="text-transform:uppercase">
+  <label>No Tiket Pelaporan</label><input id="tmTiket" autocomplete="off" style="text-transform:uppercase">
+  <label>Deskripsi</label><textarea id="tmDesk" rows="2"></textarea>
+  <label>Due Date</label><select id="tmDueT"><option>Cek Berkala</option><option>Tanggal</option></select>
+  <div id="tmDueW" hidden style="margin-top:8px"><input type="date" id="tmDue"></div>
+  <label>Status</label><select id="tmSt"><option>On Progress</option><option>Failed</option><option>Done</option><option>Review</option></select>
+  <label>Nama Toko</label><input id="tmToko" autocomplete="off" maxlength="60">
+  <label>Marketplace</label><select id="tmMp"><option value="">Pilih marketplace</option><option>Shopee</option><option>Tiktokshop</option><option>Lazada</option></select>
+  <label>Kompensasi (Rp) <span style="font-weight:400">(boleh minus atau 0; titik otomatis, tidak perlu diketik)</span></label><input id="tmKomp" type="text" autocomplete="off" placeholder="0" title="Ketik angka saja, titik ribuan otomatis. Koma hanya bila ada desimal.">
+  <label>Keterangan</label><textarea id="tmKet" rows="4"></textarea>
+  <div class="msg" id="tmMsg"></div>
+  <div class="acts"><button class="btn ghost" id="tmCancel" type="button">Batal</button><button class="btn" id="tmSave" type="button">Simpan</button></div>
+</div></div>
+
+<!-- MODAL HAPUS DOWNLOAD -->
+<div class="modal" id="dmdl" hidden><div class="box">
+  <h3>Hapus Riwayat Download</h3>
+  <div class="hint2" id="dInfo" style="word-break:break-all"></div>
+  <p style="margin:14px 0 0;font-weight:600">Apakah Kamu Yakin Menghapusnya, Masukan Kode Verifikasi</p>
+  <label>Kode Verifikasi</label><input id="dCode" type="password" inputmode="numeric" autocomplete="off" placeholder="Masukkan kode">
+  <div class="msg" id="dMsg"></div>
+  <div class="acts"><button class="btn ghost" id="dCancel" type="button">Batal</button><button class="btn" id="dOk" type="button">Hapus</button></div>
+</div></div>
+
+<!-- MODAL EDIT DATA SCANNER -->
+<div class="modal" id="scmdl" hidden><div class="box">
+  <h3>Edit Data Scan</h3>
+  <label>No Resi</label><input id="scEResi" autocomplete="off" style="text-transform:uppercase">
+  <label>Tanggal &amp; Jam Scan (24 jam)</label><div class="dt" style="grid-template-columns:1fr 110px"><input type="date" id="scED"><input id="scET" placeholder="HH:MM:SS" inputmode="numeric" maxlength="8" autocomplete="off" title="Format 24 jam, mis. 14:30:05"></div>
+  <label>Ekspedisi</label><input id="scEE" list="scEL" autocomplete="off" style="text-transform:uppercase"><datalist id="scEL"></datalist>
+  <label>PIC</label><input id="scEP" list="scPL" autocomplete="off" style="text-transform:uppercase"><datalist id="scPL"></datalist>
+  <div class="msg" id="scEMsg"></div>
+  <div class="acts"><button class="btn ghost" id="scECancel" type="button">Batal</button><button class="btn" id="scEOk" type="button">Simpan</button></div>
+</div></div>
+
+<!-- MODAL KONFIRMASI KARUNG BARU (COD Gagal) -->
+<div class="modal" id="cfNewMdl" hidden><div class="box">
+  <h3>Tambah karung baru</h3>
+  <p style="margin:12px 0 0">Apakah kamu yakin ingin menambah karung baru?</p>
+  <div class="acts"><button class="btn ghost" id="cfNewC" type="button">Batal</button><button class="btn" id="cfNewOk" type="button">Tambah Karung Baru</button></div>
+</div></div>
+
+<!-- MODAL EDIT / PINDAH KARUNG (COD Gagal) -->
+<div class="modal" id="cfEdMdl" hidden><div class="box">
+  <h3>Edit Data Scan</h3>
+  <label>No. Resi</label><div><b id="cfEResi"></b></div>
+  <label>Tanggal</label><input type="date" id="cfEDay">
+  <label>Karung</label><select id="cfEK"></select>
+  <div class="msg" id="cfEMsg"></div>
+  <div class="acts"><button class="btn ghost" id="cfECancel" type="button">Batal</button><button class="btn" id="cfEOk" type="button">Simpan</button></div>
+</div></div>
+
+<!-- MODAL EDIT DATA BIGSELLER (COD Gagal) -->
+<div class="modal" id="cfBsMdl" hidden><div class="box">
+  <h3>Edit Data Big Seller</h3>
+  <div id="cfBsInfo" style="margin-top:6px"></div>
+  <label>Tanggal check</label><input type="date" id="cfBsDay">
+  <div class="msg" id="cfBsEMsg"></div>
+  <div class="acts"><button class="btn ghost" id="cfBsCancel" type="button">Batal</button><button class="btn" id="cfBsOk" type="button">Simpan</button></div>
+</div></div>
+
+<!-- MODAL EDIT KARUNG (COD Gagal) -->
+<div class="modal" id="cfKgMdl" hidden><div class="box">
+  <h3>Edit Karung</h3>
+  <div id="cfKgInfo" style="margin-top:6px"></div>
+  <label>Tanggal</label><input type="date" id="cfKgDay">
+  <label>Jumlah isi karung (PCS)</label><input type="number" id="cfKgKrg" min="1" inputmode="numeric">
+  <div class="msg" id="cfKgMsg"></div>
+  <div class="acts"><button class="btn ghost" id="cfKgCancel" type="button">Batal</button><button class="btn" id="cfKgOk" type="button">Simpan</button></div>
+</div></div>
+
+<!-- MODAL EDIT PURCHASE -->
+<div class="modal" id="mdl" hidden><div class="box">
+  <h3>Edit Purchase</h3>
+  <div class="row">
+    <div><label>Tanggal</label><input type="date" id="eDate"></div>
+    <div><label>Jam</label><input class="tm24" id="eTime" placeholder="HH:MM" inputmode="numeric" maxlength="5" autocomplete="off" title="Format 24 jam, mis. 14:30"></div>
+  </div>
+  <label>No. Surat Jalan</label><input id="eSj">
+  <label>Produk</label><select id="eProd"></select>
+  <label>Varian</label>
+  <div class="vsel"><span class="sw" id="eSw"></span><select id="eVar"></select></div>
+  <div class="row">
+    <div><label>Ada (pcs)</label><input type="number" id="eAda" min="0"></div>
+    <div><label>Diminta (pcs)</label><input type="number" id="eMin" min="1"></div>
+  </div>
+  <label>Asal</label><select id="eSrc" data-src="Pilih asal barang"></select>
+  <label>Nama Admin</label><select id="eAdm" data-adm="Pilih nama admin"></select>
+  <label>Foto Surat Jalan</label>
+  <small class="hint" id="eFotoNote" hidden></small>
+  <div class="pbtns">
+        <button class="btn ghost sm" type="button" data-cam>📷 Ambil Foto</button>
+        <button class="btn ghost sm" type="button" data-up>📁 Upload</button>
+        <button class="btn ghost sm" type="button" data-clr hidden>Hapus foto</button>
+      </div>
+      <input type="file" accept="image/*" class="fUp" hidden>
+      <input type="file" accept="image/*" capture="environment" class="fCam" hidden>
+      <img class="pv" alt="">
+  <label>Kode 6 digit <span style="font-weight:400">(wajib jika tanggal / jam diubah)</span></label><input id="eCode" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="••••••">
+  <div class="msg" id="eMsg"></div>
+  <div class="acts"><button class="btn ghost" id="eCancel">Batal</button><button class="btn" id="eSave">Simpan</button></div>
+</div></div>
+
+<!-- MODAL EDIT GRUP PURCHASE -->
+<div class="modal" id="gpmdl" hidden><div class="box">
+  <h3>Edit Grup Purchase</h3>
+  <div class="hint2" id="gpInfo"></div>
+  <div id="gpList"></div>
+  <div class="acts"><button class="btn ghost" id="gpCancel" type="button">Tutup</button></div>
+</div></div>
+
+<!-- MODAL EDIT GRUP PENGAJUAN -->
+<div class="modal" id="igmdl" hidden><div class="box">
+  <h3>Edit Grup Pengajuan</h3>
+  <div class="hint2" id="igInfo"></div>
+  <div id="igList"></div>
+  <div class="acts"><button class="btn ghost" id="igClose" type="button">Tutup</button></div>
+</div></div>
+
+<!-- MODAL EDIT UPLOAD STOK / BARANG RETUR -->
+<div class="modal" id="sgmdl" hidden><div class="box">
+  <h3 id="sgTitle"></h3>
+  <label>Nama</label><input id="sgName" list="brNames" autocomplete="off">
+  <label>Varian <span style="font-weight:400">(kosongkan jika tidak ada)</span></label><input id="sgVar" list="brVars" autocomplete="off">
+  <label>Qty (pcs)</label><input type="number" id="sgQty" min="1" inputmode="numeric">
+  <div id="sgCondW"><label>Kondisi Produk</label><select id="sgCond"><option>Baik</option><option>Kurang</option><option>Rusak</option><option>Lecet</option></select>
+  <div class="hint2">Baik / Kurang masuk ke Barang Gudang &amp; Database Produk; Rusak / Lecet hanya di Barang Retur.</div></div>
+  <label>Keterangan</label><textarea id="sgKet" rows="3"></textarea>
+  <div class="msg" id="sgMsg"></div>
+  <div class="acts"><button class="btn ghost" id="sgCancel" type="button">Batal</button><button class="btn" id="sgSave" type="button">Simpan</button></div>
+</div></div>
+
+<!-- MODAL EDIT BARANG GUDANG (keseluruhan) -->
+<div class="modal" id="gemdl" hidden><div class="box">
+  <h3>Edit Barang Gudang</h3>
+  <label>Nama Barang</label><input id="geName" list="brNames" autocomplete="off">
+  <label>Varian <span style="font-weight:400">(kosongkan jika tidak ada)</span></label><input id="geVar" list="brVars" autocomplete="off">
+  <label>Qty tersedia (pcs)</label><input type="number" id="geQty" min="0" inputmode="numeric">
+  <div class="hint2">Nama / varian yang diganti berlaku untuk semua catatan barang ini. Jika Qty diubah, selisihnya dicatat sebagai "Koreksi stok" di riwayat barang.</div>
+  <div class="msg" id="geMsg"></div>
+  <div class="acts"><button class="btn ghost" id="geCancel" type="button">Batal</button><button class="btn" id="geSave" type="button">Simpan</button></div>
+</div></div>
+
+<!-- KAMERA (laptop/PC) -->
+<div class="modal" id="cam" hidden><div class="box camb">
+  <video id="camV" autoplay playsinline muted></video>
+  <div class="acts"><button class="btn ghost" id="camClose" type="button">Batal</button><button class="btn" id="camSnap" type="button">📷 Ambil</button></div>
+</div></div>
+
+<div id="lb" hidden><img alt=""></div>
+
+<!-- POPUP WELCOME (muncul saat web dibuka; klik di mana saja / tanda silang untuk menutup) -->
+<div class="wlc" id="wlc" role="dialog" aria-label="Welcome"><div class="wbox">
+  <button class="wx" id="wlcX" type="button" aria-label="Tutup">×</button>
+  <h2>Welcome</h2>
+  <p>Dimohon untuk sering merefresh web<br>agar update terbaru selalu terbaca</p>
+  <p class="wt">Terimakasih ~ Online</p>
+</div></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="script.js?v=101"></script>
+<script src="cod.js?v=38"></script>
+<script src="penjualan.js?v=4"></script>
+<script src="hitungan.js?v=11"></script>
+<script src="history.js?v=1"></script>
+<script src="profil.js?v=1"></script>
+<script src="pwa.js?v=1"></script>
+<script src="theme.js?v=1"></script>
+<script>
+/* pustaka berat (Excel, PDF) dimuat SETELAH aplikasi tampil, supaya buka web di HP tidak menunggu ~3 MB script */
+(function(){var B='https://cdnjs.cloudflare.com/ajax/libs/',L=['xlsx/0.18.5/xlsx.full.min.js', 'jspdf/2.5.1/jspdf.umd.min.js', 'jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js', 'exceljs/4.4.0/exceljs.min.js', 'pdf.js/3.11.174/pdf.min.js'];
+function go(){L.forEach(function(u){var s=document.createElement('script');s.src=B+u;s.async=false;document.head.appendChild(s)})}
+if(document.readyState==='complete')setTimeout(go,300);else addEventListener('load',function(){setTimeout(go,300)})})();
+</script>
+</body>
+</html>
