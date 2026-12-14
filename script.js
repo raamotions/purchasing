@@ -333,15 +333,19 @@ function addClear(inp) {
 }
 
 /* ---------- komponen: pencarian produk ---------- */
-function psearch(box, opts, onPick, onText) { // onText: aktifkan mode ketik produk baru (HURUF KAPITAL)
+function psearch(box, opts, onPick, onText, tiered) { // onText: aktifkan mode ketik produk baru (HURUF KAPITAL); tiered: saran berjenjang (Database Produk dulu, List Produk Inputan / Barang Gudang hanya bila tidak ada yang cocok)
   box.classList.add('pop');
   box.innerHTML = '<input placeholder="Cari produk..." autocomplete="off"><div class="list sug"></div>';
   const i = box.querySelector('input'), l = box.querySelector('.sug'), upd = addClear(i);
   const show = () => {
     const q = i.value.trim().toLowerCase();
     const sk = p => String(p.sku || '').toUpperCase().split(/\s+/).concat((p.variants || []).map(v => String(v.sku || '').toUpperCase())).filter(Boolean);
-    const m = opts().filter(p => tokOk(normName(p.name) + ' ' + (p.variants || []).map(v => normName(v.n)).join(' ') + ' ' + sk(p).join(' '), q));
-    l.innerHTML = m.length ? m.map(p => { const h = q ? sk(p).filter(k => tokOk(k, q)).slice(0, 3) : []; return `<div data-id="${esc(p.id)}">${esc(p.name)}${h.length ? ' <small style="opacity:.65">· ' + esc(h.join(', ')) + '</small>' : ''}${p.gd ? ' <small style="opacity:.6">· Barang Gudang</small>' : ''}</div>` }).join('') : '<em>' + (onText ? 'Tidak ditemukan. Produk baru akan ditambahkan saat disimpan.' : 'Produk tidak ditemukan') + '</em>';
+    let m = opts().filter(p => tokOk(normName(p.name) + ' ' + (p.variants || []).map(v => normName(v.n)).join(' ') + ' ' + sk(p).join(' '), q));
+    if (tiered) { // utamakan produk ber-SKU: Database Produk (yang ber-SKU paling atas) -> jika tidak ada, List Produk Inputan -> jika tidak ada, Barang Gudang
+      const tr = p => p.gd ? 2 : p.inp ? 1 : 0, first = [0, 1, 2].find(t => m.some(p => tr(p) === t));
+      m = m.filter(p => tr(p) === first); if (first === 0) m = m.map((p, i) => ({ p, i, k: sk(p).length ? 0 : 1 })).sort((a, b) => a.k - b.k || a.i - b.i).map(x => x.p);
+    }
+    l.innerHTML = m.length ? m.map(p => { const h = q ? sk(p).filter(k => tokOk(k, q)).slice(0, 3) : []; return `<div data-id="${esc(p.id)}">${esc(p.name)}${h.length ? ' <small style="opacity:.65">· ' + esc(h.join(', ')) + '</small>' : ''}${p.gd ? ' <small style="opacity:.6">· Barang Gudang</small>' : tiered && p.inp ? ' <small style="opacity:.6">· List Produk Inputan (belum ada SKU)</small>' : ''}</div>` }).join('') : '<em>' + (onText ? 'Tidak ditemukan. Produk baru akan ditambahkan saat disimpan.' : 'Produk tidak ditemukan') + '</em>';
     l.classList.add('open');
   };
   let pick = null;
@@ -396,7 +400,7 @@ const pgSearch = psearch($('#pgSearch'), pgOpts, (p, typed) => {
 }, t => {
   const p = pgOpts().find(x => normName(x.name) === normName(t)), f = p ? null : skuFind(t); // SKU diketik persis: otomatis jadi produk itu, bukan produk baru
   pgProd = p || (f ? f.p : null); pgVar = f && f.v ? f.v : null; pgAdd = false; pgNewUI(); pgVarUI();
-});
+}, true);
 $('#pgSearch').dataset.next = '#pgVarName';
 function pgNewUI() { // isian warna manual: untuk produk baru, atau varian baru pada produk yang sudah ada
   if (!pgProd) pgAdd = false;
