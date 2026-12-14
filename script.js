@@ -2618,6 +2618,10 @@ const pwMatch = (a, u, p) => !!a && pwVariants(p).some(v => a.pass === pwHash(u,
 // Akun khusus pemilik: role Owner (akses ke semua halaman), dibuat otomatis jika belum ada, tidak bisa dihapus / diganti rolenya lewat menu.
 // Yang disimpan di sini hanya hash password awal; segera ganti password setelah login pertama (gembok > Admin & Akses > Reset password).
 const SUPER = { username: 'rievvv__', name: 'ARIEF', pass: '3c98a7738fcda20074e51df572e6d78ca2fe7a29112dd25b6cb97f44c60d9fea' };
+// Akun khusus kedua: role Dev (hak akses & fungsi sama persis seperti Owner). Dibuat otomatis, dilindungi (tidak bisa dihapus / diganti role & namanya lewat menu).
+const DEV = { username: 'riev__', name: 'AII', pass: '765fc8d176c73d3b21ccec3a755a0b54a7dab2d62f97a30239eecf2e8908f38b' };
+const SYS_ACC = [{ u: SUPER, role: 'Owner' }, { u: DEV, role: 'Dev' }]; // semua akun khusus
+const isSys = u => SYS_ACC.some(x => x.u.username === u);
 const SUPER_OLD = ['riev_']; // akun khusus versi sebelumnya: dihapus otomatis (passwordnya sudah tidak aman)
 const withTimeout = (p, ms = 12000) => Promise.race([p, new Promise((_, no) => setTimeout(() => no({ code: 'timeout', message: 'server tidak merespon' }), ms))]);
 async function adminGet(u) {
@@ -3074,6 +3078,7 @@ const DEF_PERMS = {
   Picker: ['pg', 'in', 'pu', 'gd'],
   Packing: ['gd', 'scn', 'sc'],
   Owner: ['pg', 'in', 'pu', 'dl', 'rw', 'pr', 'gd', 'rt', 'bd', 'br', 'cf', 'scn', 'sc', 'dj', 'ow', 'hg'],
+  Dev: ['pg', 'in', 'pu', 'dl', 'rw', 'pr', 'gd', 'rt', 'bd', 'br', 'cf', 'scn', 'sc', 'dj', 'ow', 'hg'], // sama seperti Owner
   Retur: ['rt', 'bd', 'br', 'cf', 'gd'],
   Tamu: ['dl', 'rw', 'pr', 'gd']
 };
@@ -3084,6 +3089,7 @@ const DEF_DESC = {
   Picker: 'Mengakses Pengajuan, Input Barang Masuk, dan Purchase; mengambil barang sesuai pengajuan.',
   Packing: 'Scan packing dan mengelola Data Scanner (upload & cari resi).',
   Owner: 'Pemilik: akses penuh termasuk Dashboard Khusus (kontrol admin, role, dan analisa).',
+  Dev: 'Developer: akses penuh, fungsi dan fitur sama seperti Owner.',
   Retur: 'Menginput retur / pengembalian, mencatat barang retur ke gudang, dan memantau Laporan Retur marketplace.',
   Tamu: 'Masuk tanpa akun; nama admin tidak tercatat.'
 };
@@ -3097,29 +3103,31 @@ const descOf = r => (rolesCfg && rolesCfg.desc && rolesCfg.desc[r]) || DEF_DESC[
 const defRole = () => (rolesCfg && rolesCfg.defRole) || 'Admin';
 // satu akun boleh punya beberapa role: a.roles = ['Gudang','Packing']; a.role (role pertama) tetap disimpan agar kompatibel dengan data lama
 const rolesOf = a => { const l = (a && Array.isArray(a.roles) ? a.roles : []).filter(r => ROLES.includes(r) && r !== 'Tamu'); return l.length ? l : [(a && a.role) || 'Admin'] };
-const roleList = () => { if (!me) return ['Tamu']; if (me.username === SUPER.username) return ['Owner']; const a = admins.find(x => x.username === me.username); return rolesOf(a || me) };
-const hasRole = r => roleList().includes(r);
+const roleList = () => { if (!me) return ['Tamu']; if (me.username === SUPER.username) return ['Owner']; if (me.username === DEV.username) return ['Dev']; const a = admins.find(x => x.username === me.username); return rolesOf(a || me) };
+const hasRole = r => roleList().includes(r) || (r === 'Owner' && roleList().includes('Dev')); // Dev = Owner di semua pemeriksaan role
 const roleName = () => roleList().join(' + ');
 const can = k => k === 'pf' ? !!me : k === 'hs' ? (can('dl') || can('rw')) : hasRole('Owner') || roleList().some(r => permsOf(r).includes(k)); // Owner selalu boleh semua halaman; role ganda = gabungan akses semua rolenya
 const firstPage = () => ['pg', 'in', 'pu', 'rt', 'bd', 'br', 'cf', 'dl', 'rw', 'pr', 'gd', 'scn', 'sc', 'dj', 'hg'].find(can);
 let superDone = false;
-async function ensureSuper() { // dibuat sekali per sesi bila belum ada; bila ada, dipastikan tetap Owner (password yang sudah diganti tidak ditimpa)
+async function ensureSuper() { // dibuat sekali per sesi bila belum ada; bila ada, dipastikan tetap role-nya (password yang sudah diganti tidak ditimpa)
   if (superDone) return; superDone = true;
-  const rec = { username: SUPER.username, name: SUPER.name, pass: SUPER.pass, ts: Date.now(), role: 'Owner', sys: true };
   try {
-    const cur = admins.find(a => a.username === SUPER.username);
     const old = admins.filter(a => SUPER_OLD.includes(a.username) && a.sys);
-    if (db) {
-      for (const o of old) await withTimeout(db.collection('admins').doc(o.username).delete());
-      const ref = db.collection('admins').doc(SUPER.username);
-      if (!cur || !cur.sys) await withTimeout(ref.set(rec)); // belum ada, atau username-nya sempat didaftarkan orang lain: ambil alih
-      else if (cur.role !== 'Owner' || cur.name !== SUPER.name) await withTimeout(ref.set(Object.assign({}, cur, { role: 'Owner', name: SUPER.name })));
-    } else {
-      const o = store.get('pp_admins', {}), c = o[SUPER.username];
-      old.forEach(x => delete o[x.username]);
-      if (!c || !c.sys) o[SUPER.username] = rec; else { c.role = 'Owner'; c.name = SUPER.name }
-      store.set('pp_admins', o); admins = Object.values(o);
+    if (db) for (const o of old) await withTimeout(db.collection('admins').doc(o.username).delete());
+    for (const { u, role } of SYS_ACC) {
+      const rec = { username: u.username, name: u.name, pass: u.pass, ts: Date.now(), role, sys: true };
+      const cur = admins.find(a => a.username === u.username);
+      if (db) {
+        const ref = db.collection('admins').doc(u.username);
+        if (!cur || !cur.sys) await withTimeout(ref.set(rec)); // belum ada, atau username-nya sempat didaftarkan orang lain: ambil alih
+        else if (cur.role !== role || cur.name !== u.name || (cur.roles && cur.roles.length)) { const n = Object.assign({}, cur, { role, name: u.name }); delete n.roles; await withTimeout(ref.set(n)) }
+      } else {
+        const o = store.get('pp_admins', {}), c = o[u.username];
+        if (!c || !c.sys) o[u.username] = rec; else { c.role = role; c.name = u.name; delete c.roles }
+        store.set('pp_admins', o); admins = Object.values(o);
+      }
     }
+    if (!db) { const o = store.get('pp_admins', {}); old.forEach(x => delete o[x.username]); store.set('pp_admins', o); admins = Object.values(o) }
   } catch (e) { console.error('akun khusus', e); superDone = false }
 }
 function syncMe() { // data akun berubah (mis. role diganti pemilik) -> ikut diperbarui di perangkat ini
@@ -3165,9 +3173,10 @@ $('#fLogin').onsubmit = async e => {
   const raw = $('#lUser').value, u = normUser(raw), p = $('#lPass').value;
   if (!u || !p) return authMsg('Isi username dan password.');
   try {
-    if (u === SUPER.username && db) { // akun khusus: dibuat saat itu juga bila belum ada (password yang sudah diganti tidak ditimpa)
+    const sysAcc = SYS_ACC.find(x => x.u.username === u);
+    if (sysAcc && db) { // akun khusus: dibuat saat itu juga bila belum ada (password yang sudah diganti tidak ditimpa)
       const ref = db.collection('admins').doc(u), sn = await withTimeout(ref.get({ source: 'server' }));
-      if (!sn.exists || !sn.data().sys) await withTimeout(ref.set({ username: SUPER.username, name: SUPER.name, pass: SUPER.pass, ts: Date.now(), role: 'Owner', sys: true }));
+      if (!sn.exists || !sn.data().sys) await withTimeout(ref.set({ username: u, name: sysAcc.u.name, pass: sysAcc.u.pass, ts: Date.now(), role: sysAcc.role, sys: true }));
     }
     // cari akun: username kecil tanpa spasi dulu, lalu variasi lain (data lama yang tersimpan dengan huruf besar / spasi)
     let a = await adminGet(u), key = u;
@@ -3185,7 +3194,7 @@ $('#fSignup').onsubmit = async e => {
   if (!name) return authMsg('Isi nama.');
   if (!/^[a-z0-9._-]{3,20}$/.test(u)) return authMsg('Username 3-20 karakter: huruf kecil, angka, titik, strip, atau garis bawah.');
   if (p.length < 4) return authMsg('Password minimal 4 karakter.');
-  if (u === SUPER.username) return authMsg('Username sudah dipakai, pilih yang lain.');
+  if (isSys(u)) return authMsg('Username sudah dipakai, pilih yang lain.');
   try {
     const role = defRole();
     await adminCreate({ username: u, name, pass: pwHash(u, p), ts: Date.now(), role, roles: [role] });
@@ -3306,11 +3315,11 @@ function tabAdm(D) {
   R.forEach(r => { const o = get(r.adm || NO_ADM); o.req++; o.pcs += r.min; o.ada += r.ada });
   const L = Object.values(A).sort((a, b) => (!!b.acc - !!a.acc) || b.pcs - a.pcs || a.name.localeCompare(b.name));
   return `<div class="card"><h3>Kontrol Admin</h3><p class="hint">Semua admin yang terdaftar beserta aktivitasnya pada periode terpilih. <b>Hapus akses</b> membuat akun tidak bisa login lagi (data yang pernah diinput tetap tersimpan). <b>Reset password</b> mengganti password admin dengan yang baru.</p>
-  <div class="tw"><table class="ot" style="min-width:900px"><thead><tr><th>Admin</th><th>Role</th><th>Terdaftar</th><th>Pengajuan</th><th>Pcs diajukan</th><th>% Terpenuhi</th><th>Input purchase</th><th>Download</th><th>Aktivitas terakhir</th><th></th></tr></thead><tbody>${L.map(o => `<tr><td><b>${esc(o.name)}</b>${o.acc ? '<div class="tm">@' + esc(o.acc.username) + '</div>' : '<div class="tm">tanpa akun</div>'}</td><td>${o.acc ? roleSel(o.acc) : '-'}</td><td>${o.acc && o.acc.ts ? fmt(o.acc.ts) : '-'}</td><td>${nf(o.req)}</td><td>${nf(o.pcs)}</td><td>${o.pcs ? pc(o.ada, o.pcs) + '%' + pbar(pc(o.ada, o.pcs)) : '-'}</td><td>${nf(o.rec)}</td><td>${nf(o.dl)}</td><td>${o.last ? fmt(o.last) + tm(o.last) : '-'}</td><td class="nw">${o.acc ? `<button class="btn ghost sm" data-owreset="${esc(o.acc.username)}">Reset password</button> ${o.acc.username === SUPER.username ? '<span class="tag">Akun khusus</span>' : `<button class="btn sm" style="background:var(--bad)" data-owdel="${esc(o.acc.username)}">Hapus akses</button>`}` : ''}</td></tr>`).join('') || '<tr><td colspan="10" class="empty">Belum ada admin.</td></tr>'}</tbody></table></div></div>`;
+  <div class="tw"><table class="ot" style="min-width:900px"><thead><tr><th>Admin</th><th>Role</th><th>Terdaftar</th><th>Pengajuan</th><th>Pcs diajukan</th><th>% Terpenuhi</th><th>Input purchase</th><th>Download</th><th>Aktivitas terakhir</th><th></th></tr></thead><tbody>${L.map(o => `<tr><td><b>${esc(o.name)}</b>${o.acc ? '<div class="tm">@' + esc(o.acc.username) + '</div>' : '<div class="tm">tanpa akun</div>'}</td><td>${o.acc ? roleSel(o.acc) : '-'}</td><td>${o.acc && o.acc.ts ? fmt(o.acc.ts) : '-'}</td><td>${nf(o.req)}</td><td>${nf(o.pcs)}</td><td>${o.pcs ? pc(o.ada, o.pcs) + '%' + pbar(pc(o.ada, o.pcs)) : '-'}</td><td>${nf(o.rec)}</td><td>${nf(o.dl)}</td><td>${o.last ? fmt(o.last) + tm(o.last) : '-'}</td><td class="nw">${o.acc ? `<button class="btn ghost sm" data-owreset="${esc(o.acc.username)}">Reset password</button> ${isSys(o.acc.username) ? '<span class="tag">Akun khusus</span>' : `<button class="btn sm" style="background:var(--bad)" data-owdel="${esc(o.acc.username)}">Hapus akses</button>`}` : ''}</td></tr>`).join('') || '<tr><td colspan="10" class="empty">Belum ada admin.</td></tr>'}</tbody></table></div></div>`;
 }
-const roleSel = a => { const cur = rolesOf(a), off = a.username === SUPER.username; return `<div class="rchk" data-owrole="${esc(a.username)}">${ROLES.filter(r => r !== 'Tamu').map(r => `<label class="rc"><input type="checkbox" value="${r}"${cur.includes(r) ? ' checked' : ''}${off ? ' disabled' : ''}>${r}</label>`).join('')}</div>` };
+const roleSel = a => { if (a.username === DEV.username) return '<span class="tag">Dev</span>'; const cur = rolesOf(a), off = isSys(a.username); return `<div class="rchk" data-owrole="${esc(a.username)}">${ROLES.filter(r => r !== 'Tamu').map(r => `<label class="rc"><input type="checkbox" value="${r}"${cur.includes(r) ? ' checked' : ''}${off ? ' disabled' : ''}>${r}</label>`).join('')}</div>` };
 async function setRole(u, roles) {
-  if (u === SUPER.username) return renderOw();
+  if (isSys(u)) return renderOw();
   const a = admins.find(x => x.username === u); if (!a) return;
   if (!roles.length) { alert('Minimal satu role harus dipilih.'); return renderOw() }
   const rec = Object.assign({}, a, { roles, role: roles[0] });
@@ -3772,7 +3781,7 @@ $('#owBody').addEventListener('change', e => {
 $('#owBody').addEventListener('input', e => { if (e.target.closest('[data-rdesc]')) roleDirty = true });
 $('#owBody').addEventListener('click', e => { if (e.target.closest('[data-rolesave]')) saveRoles(); if (e.target.closest('[data-rolereset]')) resetRoles() });
 async function delAccess(u) {
-  if (u === SUPER.username) return alert('Akun khusus ini dilindungi dan tidak bisa dihapus.');
+  if (isSys(u)) return alert('Akun khusus ini dilindungi dan tidak bisa dihapus.');
   const a = admins.find(x => x.username === u); if (!a) return;
   if (!confirm('Hapus akses admin "' + a.name + '" (@' + u + ')?\nAkun ini tidak bisa login lagi. Data yang pernah diinput tetap tersimpan.')) return;
   try {

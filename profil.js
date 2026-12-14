@@ -47,7 +47,7 @@
     const box = $('#pfAcc'); if (!box) return;
     if (!force && box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return; // jangan menimpa nama yang sedang diketik
     if (!me) { box.innerHTML = '<div class="empty">Masuk dengan akun untuk melihat profil.</div>'; return }
-    const own = me.username === SUPER.username, p = photoOf(me.username);
+    const own = isSys(me.username), p = photoOf(me.username);
     box.innerHTML = `<div class="pfph">${p ? '<img class="pfav" alt="Foto profil" src="' + esc(p) + '">' : '<span class="pfav">' + initial() + '</span>'}
         <div class="pfbtns"><button class="btn ghost sm" id="pfPhotoBtn" type="button">Ganti Foto</button>${p ? '<button class="btn ghost sm" id="pfPhotoDel" type="button">Hapus Foto</button>' : ''}</div>
         <input type="file" id="pfPhoto" accept="image/*" hidden></div>
