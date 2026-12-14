@@ -3747,11 +3747,12 @@ function mgRender() {
 
 function renderOw() {
   if (!owOk) return;
+  if (owTab === 'daily' && document.activeElement && document.activeElement.closest && document.activeElement.closest('#owBody input')) return; // jangan hapus nomor WhatsApp yang sedang diketik
   $$('.otabs button').forEach(b => b.classList.toggle('on', b.dataset.o === owTab));
-  const fx = $('#ow .exf'); if (fx) fx.style.display = (owTab === 'merge') ? 'none' : ''; // filter periode tidak berlaku untuk Gabung Data
+  const fx = $('#ow .exf'); if (fx) fx.style.display = (owTab === 'merge' || owTab === 'anom' || owTab === 'daily') ? 'none' : ''; // filter periode tidak berlaku untuk Gabung Data
   if (owTab === 'merge') { if (!$('#mgRoot')) $('#owBody').innerHTML = tabMerge(); mgRender(); return } // jangan digambar ulang tiap data masuk, supaya file yang sudah diupload tidak hilang
   const D = owData();
-  $('#owBody').innerHTML = { sum: tabSum, chart: tabChart, prod: tabProd, adm: tabAdm, rec: tabReco, role: tabRole, merge: tabMerge }[owTab](D);
+  $('#owBody').innerHTML = { sum: tabSum, chart: tabChart, prod: tabProd, adm: tabAdm, rec: tabReco, role: tabRole, merge: tabMerge, anom: window.tabAnom, daily: window.tabDaily }[owTab](D);
 }
 // ---- gerbang kode & kontrol akses ----
 function openOw() { if (owOk) return go('ow'); $('#gCode').value = ''; msg('#gMsg', ''); $('#gmdl').hidden = false; $('#gCode').focus() }
