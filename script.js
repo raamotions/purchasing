@@ -262,7 +262,7 @@ function startSync() {
     on('scans', (a, fc) => { scans = fixAdm('scans', a, fc); scCache = null });
     on('codfail', a => codfail = a);
     on('hitrec', a => hitRecs = a.sort((x, y) => y.ts - x.ts));
-    on('settings', a => { rolesCfg = a.find(x => x.id === 'roles') || null; cfData = a.find(x => x.id === 'cfdata') || null; hitData = a.find(x => x.id === 'hitung') || null; const w = a.find(x => x.id === 'wa'); if (w && Array.isArray(w.nums)) { waNums = w.nums; store.set('pp_wa', waNums) } applyRole() });
+    on('settings', a => { rolesCfg = a.find(x => x.id === 'roles') || null; cfData = a.find(x => x.id === 'cfdata') || null; hitData = a.find(x => x.id === 'hitung') || null; const w = a.find(x => x.id === 'wa'); if (w && Array.isArray(w.nums)) { waNums = w.nums; store.set('pp_wa', waNums) } const w2 = a.find(x => x.id === 'waadm'); if (w2 && w2.map) { window.waAdmMap = w2.map; store.set('pp_waadm', w2.map) } applyRole() });
     on('downloads', (a, fc) => downloads = fixAdm('downloads', a, fc).sort((x, y) => y.ts - x.ts));
     on('hlog', (a, fc) => hlog = fixAdm('hlog', a, fc).sort((x, y) => y.ts - x.ts));
   } catch (e) { db = null; loadLocal(); setSync('err'); refresh() }
@@ -3747,7 +3747,7 @@ function mgRender() {
 
 function renderOw() {
   if (!owOk) return;
-  if (owTab === 'daily' && document.activeElement && document.activeElement.closest && document.activeElement.closest('#owBody input')) return; // jangan hapus nomor WhatsApp yang sedang diketik
+  if ((owTab === 'daily' || owTab === 'anom') && document.activeElement && document.activeElement.closest && document.activeElement.closest('#owBody input')) return; // jangan hapus nomor WhatsApp yang sedang diketik
   $$('.otabs button').forEach(b => b.classList.toggle('on', b.dataset.o === owTab));
   const fx = $('#ow .exf'); if (fx) fx.style.display = (owTab === 'merge' || owTab === 'anom' || owTab === 'daily') ? 'none' : ''; // filter periode tidak berlaku untuk Gabung Data
   if (owTab === 'merge') { if (!$('#mgRoot')) $('#owBody').innerHTML = tabMerge(); mgRender(); return } // jangan digambar ulang tiap data masuk, supaya file yang sudah diupload tidak hilang
