@@ -53,14 +53,21 @@
       tr.querySelectorAll('svg[data-bc]').forEach(s => { try { JsBarcode(s, s.dataset.bc, { format: 'CODE128', width: 1, height: 30, displayValue: false, margin: 0 }); } catch (e) { s.replaceWith('-'); } });
       tr.querySelectorAll('[data-qr]').forEach(d => { try { const q = qrcode(0, 'M'); q.addData(d.dataset.qr); q.make(); d.innerHTML = q.createSvgTag({ cellSize: 2, margin: 0, scalable: true }); } catch (e) { d.textContent = '-'; } });
     };
-    const io = new IntersectionObserver(list => list.forEach(x => { if (x.isIntersecting) { io.unobserve(x.target); draw(x.target); } }), { rootMargin: '200px' });
+    const io = new IntersectionObserver(list => list.forEach(x => { if (x.isIntersecting) { io.unobserve(x.target); draw(x.target); } }), { rootMargin: '500px' });
     window.pdDraw = () => { io.disconnect(); document.querySelectorAll('#pList tbody tr').forEach(tr => io.observe(tr)); };
   }
 
   // ---- 4. tampilan: ukuran tetap untuk Barcode/QR + latar tidak digambar ulang saat scroll di HP
   const css = document.createElement('style');
   css.textContent = '#pList svg[data-bc]{min-width:130px;height:30px}#pList [data-qr]{width:52px;min-height:52px}' +
-    '@media(max-width:1024px){body:not([data-thbg]){background-attachment:scroll!important}}';
+    // latar jadi lapisan tersendiri (dikerjakan kartu grafis), tidak digambar ulang tiap scroll
+    'body{background-attachment:scroll!important}' +
+    'body::before{content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;transform:translateZ(0);background:var(--bgfx,var(--bg))}' +
+    'body[data-thbg]::before{background:inherit;background-attachment:scroll!important}' +
+    'html.gulir #thFx{display:none}';
+  // animasi tema disembunyikan sementara selama scroll
+  let stop = 0;
+  addEventListener('scroll', () => { document.documentElement.classList.add('gulir'); clearTimeout(stop); stop = setTimeout(() => document.documentElement.classList.remove('gulir'), 250); }, { capture: true, passive: true });
   document.head.appendChild(css);
   if (document.querySelector('#pr.on')) window.renderProducts();
 })();
