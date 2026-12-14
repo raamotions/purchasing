@@ -59,15 +59,25 @@
 
   // ---- 4. tampilan: ukuran tetap untuk Barcode/QR + latar tidak digambar ulang saat scroll di HP
   const css = document.createElement('style');
-  css.textContent = '#pList svg[data-bc]{display:block;width:460px!important;min-width:460px;height:56px!important}@media(max-width:700px){#pList svg[data-bc]{width:300px!important;min-width:300px}}#pList [data-qr]{width:52px;min-height:52px}' +
+  css.textContent = '#pList svg[data-bc]{display:block;width:180px!important;min-width:180px;height:40px!important}#pList svg[data-bc],#pList [data-qr]{cursor:zoom-in}#pList [data-qr]{width:52px;min-height:52px}' +
     // latar jadi lapisan tersendiri (dikerjakan kartu grafis), tidak digambar ulang tiap scroll
     'body{background-attachment:scroll!important}' +
     'body::before{content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;transform:translateZ(0);background:var(--bgfx,var(--bg))}' +
-    'body[data-thbg]::before{background:inherit;background-attachment:scroll!important}' +
-    'html.gulir #thFx{display:none}';
-  // animasi tema disembunyikan sementara selama scroll
-  let stop = 0;
-  addEventListener('scroll', () => { document.documentElement.classList.add('gulir'); clearTimeout(stop); stop = setTimeout(() => document.documentElement.classList.remove('gulir'), 250); }, { capture: true, passive: true });
+    'body[data-thbg]::before{background:inherit;background-attachment:scroll!important}';
   document.head.appendChild(css);
+  // ketuk Barcode / QR di Database Produk untuk memperbesar (agar mudah di-scan)
+  addEventListener('click', e => {
+    const hit = e.target.closest && e.target.closest('#pList svg[data-bc], #pList [data-qr]');
+    if (!hit) return;
+    const bc = hit.matches('svg[data-bc]'), pic = (bc ? hit : hit.querySelector('svg'));
+    if (!pic) return;
+    const box = document.createElement('div'), card = document.createElement('div'), copy = pic.cloneNode(true), txt = document.createElement('b');
+    box.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;cursor:zoom-out';
+    card.style.cssText = 'background:#fff;color:#000;padding:24px 12px;border-radius:12px;text-align:center;width:min(94vw,540px)';
+    copy.removeAttribute('data-bc');
+    copy.style.cssText = bc ? 'display:block;width:100%;height:140px' : 'display:block;width:260px;height:260px;margin:0 auto';
+    txt.textContent = bc ? hit.dataset.bc : hit.dataset.qr; txt.style.cssText = 'display:block;margin-top:12px;word-break:break-all';
+    card.append(copy, txt); box.append(card); box.onclick = () => box.remove(); document.body.append(box);
+  });
   if (document.querySelector('#pr.on')) window.renderProducts();
 })();

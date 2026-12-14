@@ -2988,7 +2988,7 @@ function scFiltered() {
   return scAll().filter(r => (f === null || r.ts >= f) && (t === null || r.ts <= t) && (!pic || r.pic === pic) && (!eks || r.e === eks) && (!toks.length || toks.some(k => r.resi.includes(k))) && (!dup || (dup === 'd' ? dm.get(r.resi) > 1 : dm.get(r.resi) === 1)));
 }
 const scDupN = L => { const dm = scDupMap(), s = new Set(); L.forEach(r => { if (dm.get(r.resi) > 1) s.add(r.resi) }); return s.size };
-const sumSc = L => sumBar([stag('Total scan', NF(L.length)), stag('Resi unik', NF(uniq(L.map(r => r.resi)))), stag('Resi double', NF(scDupN(L)), scDupN(L) ? 'ed' : '')].concat(cTags(countBy(L, r => r.e), 'Ekspedisi ')).concat(cTags(countBy(L, r => r.pic), 'PIC ')));
+const sumSc = L => sumBar([stag('Total scan', NF(L.length)), stag('Resi double', NF(scDupN(L)), scDupN(L) ? 'ed' : '')]);
 let scDupC = null, scDupK = null;
 function scDupTag(L) { const dm = scDupMap(), s = new Set(); L.forEach(r => { if (dm.get(r.resi) > 1) s.add(r.resi) }); return s.size ? ' <span class="tag ed">' + NF(s.size) + ' resi double</span>' : ' <span class="tag">0 resi double</span>' }
 function scDupMap() { const a = scAll(); if (scDupK === a && scDupC) return scDupC; const m = new Map(); a.forEach(r => m.set(r.resi, (m.get(r.resi) || 0) + 1)); scDupK = a; return scDupC = m }
