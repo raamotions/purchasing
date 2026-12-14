@@ -2400,13 +2400,19 @@ function pdDraw() {
   $$('#pList svg[data-bc]').forEach(s => { try { JsBarcode(s, s.dataset.bc, { format: 'CODE128', width: 1, height: 30, displayValue: false, margin: 0 }) } catch (e) { s.replaceWith('-') } });
   $$('#pList [data-qr]').forEach(d => { try { const q = qrcode(0, 'M'); q.addData(d.dataset.qr); q.make(); d.innerHTML = q.createSvgTag({ cellSize: 2, margin: 0, scalable: true }) } catch (e) { d.textContent = '-' } });
 }
+// label "New" dari sinkron Online & Sukses: biru hari ke 1-3, hitam hari ke 4-7
+const newAtOf = r => (r.i >= 0 ? r.p.variants[r.i] : r.p).newAt || 0;
+function newBadge(r) {
+  const at = newAtOf(r), d = (Date.now() - at) / 864e5;
+  return at && d < 7 ? ` <span style="background:${d < 3 ? '#1d6fe0' : '#000'};color:#fff;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:700;white-space:nowrap">New</span>` : '';
+}
 function renderProducts() {
   const q = normName($('#pSearch').value), all = pdRows().filter(r => !r.p.inp);
-  const L = q ? all.filter(r => (r.sku + ' ' + r.name + ' ' + r.vn).toUpperCase().includes(q)) : all, V = L.slice(0, pdShow);
+  const L = q ? all.filter(r => (r.sku + ' ' + r.name + ' ' + r.vn).toUpperCase().includes(q)) : all, V = [...L].sort((a, b) => (newBadge(b) ? newAtOf(b) : 0) - (newBadge(a) ? newAtOf(a) : 0)).slice(0, pdShow); // yang New paling atas
   const code = r => r.sku ? `<svg data-bc="${esc(r.sku)}"></svg>` : '-', qr = r => r.sku ? `<div class="pqr" data-qr="${esc(r.sku)}"></div>` : '-';
   $('#pList').innerHTML = sumBar([stag('Total SKU', NF(all.length)), q ? stag('Hasil pencarian', NF(L.length)) : '']) +
     (L.length ? `<div class="tw"><table style="min-width:820px"><thead><tr><th>No.</th><th>No. SKU</th><th>Nama Produk</th><th>Varian</th><th>Barcode</th><th>QR</th><th></th></tr></thead><tbody>${V.map((r, k) => `<tr>
-      <td>${k + 1}</td><td class="nw"><b>${r.sku ? esc(r.sku) : '-'}</b></td><td>${esc(r.name)}</td>
+      <td>${k + 1}</td><td class="nw"><b>${r.sku ? esc(r.sku) : '-'}</b></td><td>${esc(r.name)}${newBadge(r)}</td>
       <td>${r.vn ? sw(r.c, r.vn) + ' ' + esc(r.vn) : '-'}</td><td>${code(r)}</td><td>${qr(r)}</td>
       <td class="nw"><button class="btn ghost sm" data-pe="${esc(r.p.id)}" data-pi="${r.i}">Edit</button> <button class="btn ghost sm" data-pd="${esc(r.p.id)}" data-pi="${r.i}">Hapus</button></td></tr>`).join('')}</tbody></table></div>`
       + (L.length > V.length ? `<button class="btn ghost sm" type="button" data-pmore="1" style="margin-top:12px">Tampilkan ${Math.min(50, L.length - V.length)} lagi (${V.length} dari ${L.length})</button>` : '')

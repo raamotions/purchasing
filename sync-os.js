@@ -29,12 +29,27 @@
   function run() {
     if (!ready || !items.length) return;
     const key = s => pdSkuKey(s).replace(/\s/g, '');
-    const have = new Set(pdRows().map(r => key(r.sku)).filter(Boolean)), touched = new Set();
+    const have = new Map(), touched = new Set(); // SKU -> daftar baris yang sudah ada
+    pdRows().forEach(r => { const k = key(r.sku); if (k) (have.get(k) || have.set(k, []).get(k)).push(r); });
+    const kindOf = it => it.kind === 'gabungan' ? 'gabungan' : 'satuan';
+    const kinds = {}, total = { satuan: 0, gabungan: 0 };
+    items.forEach(it => { total[kindOf(it)]++; const k = key(it.sku); if (k) (kinds[k] = kinds[k] || new Set()).add(kindOf(it)); });
+    const row = r => r.i >= 0 ? r.p.variants[r.i] : r.p;
     let ok = 0, skip = 0;
-    items.forEach(it => {
+    [...items].sort((a, b) => (kindOf(a) === 'gabungan') - (kindOf(b) === 'gabungan')).forEach(it => {
       const sku = pdSkuKey(it.sku), s = split(it.name);
       if (!sku || !s.name) { skip++; return; }
-      if (have.has(key(sku))) return;
+      const at = Number(it.createdAt) || 0, recent = Date.now() - at < 7 * 864e5;
+      const old = have.get(key(sku));
+      if (old) {
+        const full = normName(s.name + ' ' + s.color);
+        const same = old.find(r => { const n = normName(r.name + ' ' + (r.vn || '')); return n === full || n.startsWith(full + ' ') || r.name === full; });
+        // label New untuk yang sudah masuk lewat sinkron sebelumnya
+        const t = same || old[0];
+        if (recent && !row(t).newAt) { row(t).newAt = at; touched.add(t.p); }
+        // SKU sama di Satuan & Gabungan tetapi namanya beda: dua-duanya dimasukkan
+        if (same || kinds[key(sku)].size < 2) return;
+      }
       const m = /1(\d{2})0\d{2}$/.exec(sku), code = it.variant || (m && m[1]) || '00';
       const extra = customVar[code] || VAR[code] || '';
       // urutan percobaan bila nama + warna bentrok dengan SKU lain
@@ -46,12 +61,15 @@
         if (r.err) continue;
         // id tetap dari nama, agar 2 perangkat yang sinkron bersamaan tidak membuat data ganda
         if (products.length > before) r.p.id = 'os-' + encodeURIComponent(name).replace(/\./g, '%2E').slice(0, 1400);
-        touched.add(r.p); have.add(key(sku)); ok++; return;
+        const v = vn ? r.p.variants.find(x => x.sku === sku) : r.p;
+        if (recent) v.newAt = at;
+        (have.get(key(sku)) || have.set(key(sku), []).get(key(sku))).push({ p: r.p, i: vn ? r.p.variants.indexOf(v) : -1, name, vn, sku });
+        touched.add(r.p); ok++; return;
       }
       skip++;
     });
-    if (ok) { commit([...touched].map(p => ['products', 'set', p])); renderProducts(); }
-    info('Tersambung. ' + items.length + ' data di Online & Sukses, ' + ok + ' SKU baru masuk' + (skip ? ', ' + skip + ' dilewati (SKU/nama kosong)' : '') + '.', true);
+    if (touched.size) { commit([...touched].map(p => ['products', 'set', p])); renderProducts(); }
+    info('Tersambung. Dibaca: Produk Satuan ' + total.satuan + ', Produk Gabungan ' + total.gabungan + '. ' + ok + ' SKU baru masuk' + (skip ? ', ' + skip + ' dilewati (SKU/nama kosong)' : '') + '.', true);
   }
 
   function start() {
