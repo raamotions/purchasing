@@ -282,6 +282,8 @@ function cfInfo() {
   const eks = $('#cfMEks').value, krg = parseInt($('#cfKrg').value, 10), el = $('#cfInfo');
   if (!eks || !(krg > 0)) { el.textContent = 'Pilih Ekspedisi manifest dan isi jumlah isi karung.'; return }
   const o = cfNew ? null : cfOpenGroup(eks, krg, dayWIB(Date.now()));
+  const fg = !o && !cfNew ? cfFullGroup(eks, krg, dayWIB(Date.now())) : null;
+  if (fg) { el.innerHTML = `Karung <b>${esc(eks)}</b> penuh (<b>${fg.n}/${krg}</b> PCS). Scan berikutnya akan menanyakan karung baru.`; return }
   el.innerHTML = o ? `Karung aktif: <b>${esc(eks)}</b> · terisi <b>${o.n}/${krg}</b> PCS` : `Scan berikutnya masuk <b>karung baru</b> ${esc(eks)} (0/${krg} PCS)`;
 }
 $('#cfMEks').addEventListener('change', () => { store.set('cf_eks', $('#cfMEks').value); cfNew = false; cfInfo() });
@@ -450,7 +452,41 @@ function cfPinClick(e) {
 }
 $('#cfGrp').addEventListener('click', cfPinClick); $('#cfCmp').addEventListener('click', cfPinClick);
 
-function cfSubmit(raw) {
+/* ---------- karung penuh: scan berikutnya menanyakan karung baru / lanjut ---------- */
+function cfFullGroup(eks, krg, day) { // karung terakhir ekspedisi ini hari ini, jumlahnya sama dengan kolom & sudah penuh (tidak ada karung terbuka)
+  if (cfOpenGroup(eks, krg, day)) return null;
+  const g = {};
+  codfail.forEach(r => { if ((r.day || dayWIB(r.ts)) === day && r.eks === eks && r.kid) { const o = g[r.kid] = g[r.kid] || { kid: r.kid, n: 0, t: 0, krg: +r.krg }; o.n++; o.t = Math.max(o.t, r.ts) } });
+  const last = Object.values(g).sort((a, b) => b.t - a.t)[0];
+  return last && last.krg === krg && last.n >= krg ? last : null;
+}
+const cfOvM = ['cfOvMdl', 'cfOvNewMdl', 'cfOvSureMdl'];
+let cfOvCb = null;
+function cfOvShow(id) { cfOvM.forEach(m => { $('#' + m).hidden = m !== id }); cfHold = !!id }
+function cfOvDone(d) { cfOvShow(''); const f = cfOvCb; cfOvCb = null; if (f) f(d) } // d = keputusan, atau null bila dibatalkan
+function cfOverAsk(c, cb) {
+  cfOvCb = cb;
+  $('#cfOvEks').innerHTML = $('#cfMEks').innerHTML; $('#cfOvEks').value = c.eks; $('#cfOvKrg').value = c.krg;
+  $('#cfOvTxt').innerHTML = `Karung <b>${esc(c.eks)}</b> sudah terisi <b>${NF(c.fg.n)}/${NF(c.krg)}</b> PCS. Resi <b>${esc(c.resi)}</b> akan menjadi yang ke-<b>${NF(c.fg.n + 1)}</b>.`;
+  $('#cfOvSureTxt').innerHTML = `Resi <b>${esc(c.resi)}</b> akan tetap dimasukkan ke karung <b>${esc(c.eks)}</b> yang ada, sehingga hitungannya menjadi <b>${NF(c.fg.n + 1)}/${NF(c.fg.n + 1)}</b> PCS.`;
+  $('#cfOvYes').onclick = () => { $('#cfOvNewMsg').textContent = ''; cfOvShow('cfOvNewMdl'); $('#cfOvKrg').focus() };
+  $('#cfOvNo').onclick = () => cfOvShow('cfOvSureMdl');
+  $('#cfOvNewBack').onclick = () => cfOvShow('cfOvMdl');
+  $('#cfOvSureNo').onclick = () => cfOvShow('cfOvMdl');
+  $('#cfOvSureOk').onclick = () => cfOvDone({ mode: 'extend', kid: c.fg.kid });
+  $('#cfOvNewOk').onclick = () => {
+    const k = parseInt($('#cfOvKrg').value, 10), e = $('#cfOvEks').value;
+    if (!(k > 0)) return msg('#cfOvNewMsg', 'Isi jumlah karung baru (angka lebih dari 0).');
+    if (!e) return msg('#cfOvNewMsg', 'Pilih ekspedisi.');
+    $('#cfKrg').value = k; store.set('cf_krg', k); $('#cfMEks').value = e; store.set('cf_eks', e); // kolom jumlah karung & ekspedisi ikut data karung baru
+    cfOvDone({ mode: 'new' });
+  };
+  cfOvShow('cfOvMdl'); $('#cfOvYes').focus();
+}
+cfOvM.forEach(m => $('#' + m).addEventListener('mousedown', ev => { if (ev.target === $('#' + m)) cfOvDone(null) })); // ketuk di luar = batalkan scan ini
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && cfOvM.some(m => !$('#' + m).hidden)) cfOvDone(null) });
+
+function cfSubmit(raw, ov) { // ov: keputusan dari popup karung penuh {mode:'new'} atau {mode:'extend', kid}
   const inp = $('#cfResi'), resi = scResi(raw), mm = $('#cfMsg'), cam = !!cfStream;
   const back = () => { inp.value = ''; if (!cfStream && cfFine()) inp.focus() };
   const fail = (t, kind) => { msg('#cfMsg', t); mm.classList.add('bad'); snBeep(true); if (navigator.vibrate) navigator.vibrate([90, 50, 90]); if (cam) cfPopShow(kind === 'dup' ? 'dup' : 'bad', kind === 'dup' ? 'DUPLIKAT' : 'GAGAL', t, true); back() };
@@ -463,11 +499,16 @@ function cfSubmit(raw) {
   if (!(krg > 0)) return fail('Isi jumlah isi karung (angka lebih dari 0).');
   if (codfail.some(x => cfKey(x.resi) === cfKey(resi))) return fail('Resi ' + resi + ' sudah pernah discan.', 'dup');
   const ts = Date.now(), today = dayWIB(ts), td = pin ? pin.day : cfTargetDay(resi), past = !!pin || (!!td && td !== today); // resi nyangkut (manifest / BigSeller): masuk grup hari manifest / BigSeller-nya
-  const day = past ? (td || today) : today, og = (cfNew && !past) ? null : cfOpenGroup(eks, krg, day), kid = og ? og.kid : 'k' + uid();
-  const rec = { id: 'cf_' + uid(), ts, day, resi, eks, krg, kid, st: 'Baik', ds: '', adm: me.name };
-  const extra = past ? cfPlace(rec, day) : []; // karung hari itu: pakai yang terakhir, bila penuh isinya bertambah
+  const day = past ? (td || today) : today;
+  if (!past && !cfNew && !ov) { const fg = cfFullGroup(eks, krg, day); if (fg) { cfOverAsk({ resi, eks, krg, fg }, d => { if (d) cfSubmit(raw, d); else { msg('#cfMsg', 'Scan ' + resi + ' dibatalkan.'); back() } }); return } } // karung penuh: tanya dulu sebelum scan berikutnya disimpan
+  const og = (past || (ov && ov.mode === 'extend')) ? null : ((cfNew && !past) || (ov && ov.mode === 'new')) ? null : cfOpenGroup(eks, krg, day);
+  let kid = og ? og.kid : 'k' + uid(), krgRec = krg, grown = [], oldK = [];
+  if (ov && ov.mode === 'extend') { kid = ov.kid; grown = codfail.filter(x => x.kid === kid); krgRec = grown.length + 1; oldK = grown.map(z => z.krg); grown.forEach(z => { z.krg = krgRec }) } // lanjut karung lama: isinya jadi n+1 (mis. 21/21)
+  const rec = { id: 'cf_' + uid(), ts, day, resi, eks, krg: krgRec, kid, st: 'Baik', ds: '', adm: me.name };
+  const extra = past ? cfPlace(rec, day) : grown; // karung hari itu: pakai yang terakhir, bila penuh isinya bertambah
   codfail.push(rec);
-  if (!commit([['codfail', 'set', rec]].concat(extra.map(z => ['codfail', 'set', z])))) { codfail.pop(); return fail('Penyimpanan penuh, data tidak tersimpan.') }
+  if (!commit([['codfail', 'set', rec]].concat(extra.map(z => ['codfail', 'set', z])))) { codfail.pop(); grown.forEach((z, i) => { z.krg = oldK[i] }); return fail('Penyimpanan penuh, data tidak tersimpan.') }
+  if (ov && ov.mode === 'extend') { $('#cfKrg').value = krgRec; store.set('cf_krg', krgRec) } // kolom Jumlah Karung ikut 21 supaya scan berikutnya mengacu ke karung ini
   if (!past) cfNew = false;
   if (pin) { cfPin = null; cfPinBar() }
   const kid2 = rec.kid, krg2 = rec.krg, n = codfail.filter(x => x.kid === kid2).length, inMf = cfM().some(m => cfKey(m.r) === cfKey(resi)) || (() => { const en = cfEntry(resi); return !!en && cfM().some(m => cfKey(m.r) === cfKey(en.resi) || cfKey(m.r) === cfKey(en.ret)) })();
