@@ -2937,6 +2937,22 @@ function scDelRow(ts, resi) {
   if (!commit([c ? ['scans', 'set', c] : ['scans', 'del', loc.d.id]])) { scans = before; scCache = null; return false }
   return true;
 }
+function scDelMany(keys) { // hapus banyak baris sekaligus (keys = Set "ts|resi"); mengembalikan jumlah yang terhapus, -1 jika gagal
+  const before = scans, ops = []; let n = 0;
+  const next = scans.map(d => {
+    const r = d.r || [], t = d.t || [], idx = []; for (let i = 0; i < r.length; i++) if (keys.has(t[i] + '|' + String(r[i]))) idx.push(i);
+    if (!idx.length) return d;
+    n += idx.length; const c = scNorm(d);
+    for (let j = idx.length - 1; j >= 0; j--) ['r', 't', 'p', 'e'].forEach(k => c[k].splice(idx[j], 1));
+    c.n = c.r.length;
+    if (!c.n) { ops.push(['scans', 'del', d.id]); return null }
+    c.ts = Math.min.apply(null, c.t); ops.push(['scans', 'set', c]); return c;
+  }).filter(Boolean);
+  if (!n) return 0;
+  scans = next; scCache = null;
+  if (!commit(ops)) { scans = before; scCache = null; return -1 }
+  return n;
+}
 let scEdK = null;
 function scOpenEdit(ts, resi) {
   const loc = scLoc(ts, resi); if (!loc) return alert('Data tidak ditemukan. Mungkin sudah diubah atau dihapus.');
@@ -3041,7 +3057,7 @@ function scTbl(list) {
   const L = grp ? list.slice().sort(scCmp) : $('#scDup').value === 'd' ? list.slice().sort((a, b) => a.resi < b.resi ? -1 : a.resi > b.resi ? 1 : a.ts - b.ts) : list, cnt = {}; let last = null, no = 0, rows = '';
   if (grp) L.forEach(r => { const k = (r.e || '-') + '|' + (r.pic || '-'); cnt[k] = (cnt[k] || 0) + 1 });
   L.slice(0, lim).forEach((r, i) => {
-    if (grp) { const k = (r.e || '-') + '|' + (r.pic || '-'); if (k !== last) { last = k; no = 0; rows += `<tr class="scg"><td colspan="6">${esc(r.e || '-')} <span class="tag">PIC: ${esc(r.pic || '-')}</span> <span class="tag">${NF(cnt[k])} data</span></td></tr>` } }
+    if (grp) { const k = (r.e || '-') + '|' + (r.pic || '-'); if (k !== last) { last = k; no = 0; rows += `<tr class="scg"><td colspan="5">${esc(r.e || '-')} <span class="tag">PIC: ${esc(r.pic || '-')}</span> <span class="tag">${NF(cnt[k])} data</span></td><td class="nw" style="text-align:right"><button class="btn ghost sm dng" type="button" data-scdpic="${day}" data-e="${esc(r.e || '')}" data-p="${esc(r.pic || '')}">Hapus</button></td></tr>` } }
     no = grp ? no + 1 : i + 1;
     const k = r.ts + '|' + r.resi, nw = SC_NEW.has(k);
     const dn = dm.get(r.resi) || 1;
@@ -3074,7 +3090,17 @@ function renderSc() {
 }
 $('#scGrp').addEventListener('click', e => {
   const s = e.target.closest('summary'); if (s) { const d = s.parentElement; openState[d.dataset.k] = !d.open; return }
-  const mo = e.target.closest('[data-scmore]'), dl = e.target.closest('[data-scdel]'), ed = e.target.closest('[data-scedit]'), rd = e.target.closest('[data-scrd]');
+  const mo = e.target.closest('[data-scmore]'), dl = e.target.closest('[data-scdel]'), ed = e.target.closest('[data-scedit]'), rd = e.target.closest('[data-scrd]'), dp = e.target.closest('[data-scdpic]');
+  if (dp) { // hapus semua data satu PIC (dalam ekspedisi & tanggal yang sama, sesuai filter yang sedang tampil)
+    const day = dp.dataset.scdpic, ek = dp.dataset.e || '-', pc = dp.dataset.p || '-';
+    const L = scFiltered().filter(r => dayWIB(r.ts) === day && (r.e || '-') === ek && (r.pic || '-') === pc);
+    if (!L.length) return renderSc();
+    return askYN('Hapus SEMUA ' + NF(L.length) + ' data scan PIC ' + pc + (ek !== '-' ? ' (' + ek + ')' : '') + ' tanggal ' + day.split('-').reverse().join('-') + '? Data yang sudah dihapus tidak bisa dipulihkan.', () => {
+      const n = scDelMany(new Set(L.map(r => r.ts + '|' + r.resi)));
+      if (n < 0) return alert('Gagal menghapus.');
+      L.forEach(r => SC_NEW.delete(r.ts + '|' + r.resi)); renderSc(); msg('#scMsg', '✓ ' + NF(n) + ' data scan PIC ' + pc + ' berhasil dihapus.', true);
+    });
+  }
   if (mo) { const d = mo.dataset.scmore; scLim[d] = mo.dataset.all ? 1e9 : (scLim[d] || SC_STEP) + SC_STEP; return renderSc() }
   if (ed) { const [ts, resi] = scSplitK(ed.dataset.scedit); return scOpenEdit(ts, resi) }
   if (rd) {
