@@ -262,7 +262,8 @@ function startSync() {
     on('scans', (a, fc) => { scans = fixAdm('scans', a, fc); scCache = null });
     on('codfail', a => codfail = a);
     on('hitrec', a => hitRecs = a.sort((x, y) => y.ts - x.ts));
-    on('settings', a => { rolesCfg = a.find(x => x.id === 'roles') || null; cfData = a.find(x => x.id === 'cfdata') || null; hitData = a.find(x => x.id === 'hitung') || null; const w = a.find(x => x.id === 'wa'); if (w && Array.isArray(w.nums)) { waNums = w.nums; store.set('pp_wa', waNums) } const w2 = a.find(x => x.id === 'waadm'); if (w2 && w2.map) { window.waAdmMap = w2.map; store.set('pp_waadm', w2.map) } applyRole() });
+    on('settings', a => { rolesCfg = a.find(x => x.id === 'roles') || null; setTimeout(applyRole, 0); // hak akses dari server langsung diterapkan
+      cfData = a.find(x => x.id === 'cfdata') || null; hitData = a.find(x => x.id === 'hitung') || null; const w = a.find(x => x.id === 'wa'); if (w && Array.isArray(w.nums)) { waNums = w.nums; store.set('pp_wa', waNums) } const w2 = a.find(x => x.id === 'waadm'); if (w2 && w2.map) { window.waAdmMap = w2.map; store.set('pp_waadm', w2.map) } applyRole() });
     on('downloads', (a, fc) => downloads = fixAdm('downloads', a, fc).sort((x, y) => y.ts - x.ts));
     on('hlog', (a, fc) => hlog = fixAdm('hlog', a, fc).sort((x, y) => y.ts - x.ts));
   } catch (e) { db = null; loadLocal(); setSync('err'); refresh() }
@@ -332,20 +333,50 @@ function addClear(inp) {
   return upd;
 }
 
+/* ---------- pencarian pintar Pengajuan ---------- */
+// warna Indonesia = Inggris, sehingga "merah" juga menemukan "RED"
+const WARNA_SAMA = [['merah', 'red'], ['hitam', 'black'], ['putih', 'white'], ['biru', 'blue'], ['hijau', 'green'], ['kuning', 'yellow'], ['abu', 'gray', 'grey'], ['silver', 'perak'], ['gold', 'emas'], ['ungu', 'purple'], ['orange', 'oranye', 'jingga'], ['pink', 'merah muda'], ['coklat', 'cokelat', 'brown']];
+const rapat = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ''); // abaikan spasi & tanda baca: "w-3341" = "W3341"
+// satu baris per varian, dari Database Produk dan List Produk Inputan; SEMUA kata yang diketik harus ada di baris itu
+function cariPintar(list, q) {
+  const kata = q.toLowerCase().split(/\s+/).filter(Boolean).map(k => {
+    const g = WARNA_SAMA.find(x => x.includes(k));
+    return (g || [k]).map(rapat).filter(Boolean);
+  }).filter(a => a.length);
+  const out = [];
+  list.forEach(p => {
+    const vs = p.variants && p.variants.length ? p.variants : [null];
+    vs.forEach((v, vi) => {
+      const vn = v ? normName(v.n) : '', sku = String((v ? v.sku : p.sku) || '').toUpperCase();
+      const isi = [p.name, vn, sku, p.sku || ''].map(rapat), gabung = rapat(p.name + ' ' + vn);
+      if (kata.every(alt => alt.some(k => gabung.includes(k) || isi.some(f => f.includes(k))))) {
+        const persis = sku && rapat(sku) === rapat(q);
+        out.push({ p, vi: v ? vi : -1, vn, sku, c: v ? v.c : '', urut: persis ? -1 : p.gd ? 2 : p.inp ? 1 : 0 });
+      }
+    });
+  });
+  const utama = out.filter(r => !r.p.gd); // Barang Gudang (belum ada di keduanya) hanya muncul bila tidak ada hasil lain
+  return (utama.length ? utama : out).sort((a, b) => a.urut - b.urut || String(a.p.name).localeCompare(String(b.p.name)) || a.vn.localeCompare(b.vn));
+}
+const barisCari = r => `<div class="srow" data-id="${esc(r.p.id)}" data-vi="${r.vi}">${r.c ? `<span class="sw" style="background:${esc(r.c)}"></span>` : '<span class="sw kosong"></span>'}<span class="snm"><b>${esc(r.p.name)}${r.vn ? ' · ' + esc(r.vn) : ''}</b><small>${r.sku ? esc(r.sku) + ' · ' : ''}${r.p.gd ? 'Barang Gudang' : r.p.inp ? 'List Produk Inputan' : 'Database Produk'}</small></span></div>`;
+
 /* ---------- komponen: pencarian produk ---------- */
 function psearch(box, opts, onPick, onText, tiered) { // onText: aktifkan mode ketik produk baru (HURUF KAPITAL); tiered: saran berjenjang (Database Produk dulu, List Produk Inputan / Barang Gudang hanya bila tidak ada yang cocok)
   box.classList.add('pop');
   box.innerHTML = '<input placeholder="Cari produk..." autocomplete="off"><div class="list sug"></div>';
   const i = box.querySelector('input'), l = box.querySelector('.sug'), upd = addClear(i);
+  let hasil = [], tampil = 0;
+  const tambah = () => { if (tampil >= hasil.length) return; l.insertAdjacentHTML('beforeend', hasil.slice(tampil, tampil + 60).map(barisCari).join('')); tampil += 60 };
+  if (tiered) { l.classList.add('pintar'); l.addEventListener('scroll', () => { if (l.scrollTop + l.clientHeight > l.scrollHeight - 80) tambah() }, { passive: true }) }
   const show = () => {
     const q = i.value.trim().toLowerCase();
     const sk = p => String(p.sku || '').toUpperCase().split(/\s+/).concat((p.variants || []).map(v => String(v.sku || '').toUpperCase())).filter(Boolean);
-    let m = opts().filter(p => tokOk(normName(p.name) + ' ' + (p.variants || []).map(v => normName(v.n)).join(' ') + ' ' + sk(p).join(' '), q));
-    if (tiered) { // utamakan produk ber-SKU: Database Produk (yang ber-SKU paling atas) -> jika tidak ada, List Produk Inputan -> jika tidak ada, Barang Gudang
-      const tr = p => p.gd ? 2 : p.inp ? 1 : 0, first = [0, 1, 2].find(t => m.some(p => tr(p) === t));
-      m = m.filter(p => tr(p) === first); if (first === 0) m = m.map((p, i) => ({ p, i, k: sk(p).length ? 0 : 1 })).sort((a, b) => a.k - b.k || a.i - b.i).map(x => x.p);
+    if (tiered) { // Pengajuan: tampilkan semua hasil, 60 baris pertama lalu bertambah saat digeser
+      hasil = cariPintar(opts(), q); tampil = 0; l.innerHTML = hasil.length ? `<p class="scount">${hasil.length} hasil</p>` : '<em>Tidak ditemukan. Produk baru akan ditambahkan saat disimpan.</em>';
+      l.scrollTop = 0; tambah(); l.classList.add('open'); return;
     }
-    l.innerHTML = m.length ? m.map(p => { const h = q ? sk(p).filter(k => tokOk(k, q)).slice(0, 3) : []; return `<div data-id="${esc(p.id)}">${esc(p.name)}${h.length ? ' <small style="opacity:.65">· ' + esc(h.join(', ')) + '</small>' : ''}${p.gd ? ' <small style="opacity:.6">· Barang Gudang</small>' : tiered && p.inp ? ' <small style="opacity:.6">· List Produk Inputan (belum ada SKU)</small>' : ''}</div>` }).join('') : '<em>' + (onText ? 'Tidak ditemukan. Produk baru akan ditambahkan saat disimpan.' : 'Produk tidak ditemukan') + '</em>';
+    let m = opts().filter(p => tokOk(normName(p.name) + ' ' + (p.variants || []).map(v => normName(v.n)).join(' ') + ' ' + sk(p).join(' '), q));
+    l.innerHTML = m.length ? m.map(p => { const h = q ? sk(p).filter(k => tokOk(k, q)).slice(0, 3) : []; return `<div data-id="${esc(p.id)}">${esc(p.name)}${h.length ? ' <small style="opacity:.65">· ' + esc(h.join(', ')) + '</small>' : ''}${p.gd ? ' <small style="opacity:.6">· Barang Gudang</small>' : ''}</div>` }).join('') : '<em>' + (onText ? 'Tidak ditemukan. Produk baru akan ditambahkan saat disimpan.' : 'Produk tidak ditemukan') + '</em>';
     l.classList.add('open');
   };
   let pick = null;
@@ -365,9 +396,10 @@ function psearch(box, opts, onPick, onText, tiered) { // onText: aktifkan mode k
     nx && !nx.closest('[hidden]') ? nx.focus() : i.blur();
   });
   l.onclick = e => {
-    const id = e.target.dataset.id; if (!id) return;
-    pick = opts().find(x => String(x.id) === id);
-    const typed = i.value; i.value = pick.name; upd(); l.classList.remove('open'); onPick(pick, typed);
+    const row = e.target.closest('[data-id]'); if (!row) return;
+    pick = opts().find(x => String(x.id) === row.dataset.id); if (!pick) return;
+    const typed = i.value, vi = row.dataset.vi === undefined ? -1 : +row.dataset.vi;
+    i.value = pick.name; upd(); l.classList.remove('open'); onPick(pick, typed, vi);
   };
   document.addEventListener('click', e => { if (!box.contains(e.target)) l.classList.remove('open') });
   return { get: () => pick, text: () => i.value.trim(), set(v) { i.value = v; upd(); pick = null }, reset() { i.value = ''; upd(); pick = null; onPick(null) } };
@@ -393,9 +425,10 @@ function skuFind(t) { // SKU persis -> { p, v }
   for (const p of products) { if (p.sku && String(p.sku).toUpperCase() === t) return { p, v: null }; const v = (p.variants || []).find(x => x.sku && String(x.sku).toUpperCase() === t); if (v) return { p, v } }
   return null;
 }
-const pgSearch = psearch($('#pgSearch'), pgOpts, (p, typed) => {
+const pgSearch = psearch($('#pgSearch'), pgOpts, (p, typed, vi) => {
   pgProd = p; pgVar = null; pgAdd = false; pgNewUI();
   const f = p && !p.gd && typed ? skuFind(typed) : null; if (f && f.p === p && f.v) pgVar = f.v; // memilih lewat SKU varian: warna terisi otomatis
+  if (p && vi >= 0 && p.variants[vi]) pgVar = p.variants[vi]; // baris varian dipilih: warna terisi otomatis
   pgVarUI();
 }, t => {
   const p = pgOpts().find(x => normName(x.name) === normName(t)), f = p ? null : skuFind(t); // SKU diketik persis: otomatis jadi produk itu, bukan produk baru
@@ -3122,11 +3155,13 @@ const descOf = r => (rolesCfg && rolesCfg.desc && rolesCfg.desc[r]) || DEF_DESC[
 const defRole = () => (rolesCfg && rolesCfg.defRole) || 'Admin';
 // satu akun boleh punya beberapa role: a.roles = ['Gudang','Packing']; a.role (role pertama) tetap disimpan agar kompatibel dengan data lama
 const rolesOf = a => { const l = (a && Array.isArray(a.roles) ? a.roles : []).filter(r => ROLES.includes(r) && r !== 'Tamu'); return l.length ? l : [(a && a.role) || 'Admin'] };
-const roleList = () => { if (!me) return ['Tamu']; if (me.username === SUPER.username) return ['Owner']; if (me.username === DEV.username) return ['Dev']; const a = admins.find(x => x.username === me.username); return rolesOf(a || me) };
+const roleList = () => { if (!me) return ['Tamu']; if (me.username === SUPER.username) return ['Owner']; if (me.username === DEV.username) return ['Dev']; const a = admins.find(x => x.username === me.username); if (a) return rolesOf(a); return db && !me.role && !(me.roles && me.roles.length) ? [] : rolesOf(me) }; // role belum diketahui = belum ada akses (jangan dianggap Admin)
 const hasRole = r => roleList().includes(r) || (r === 'Owner' && roleList().includes('Dev')); // Dev = Owner di semua pemeriksaan role
 const roleName = () => roleList().join(' + ');
 const can = k => k === 'pf' ? !!me : k === 'hs' ? (can('dl') || can('rw')) : hasRole('Owner') || roleList().some(r => permsOf(r).includes(k)); // Owner selalu boleh semua halaman; role ganda = gabungan akses semua rolenya
-const firstPage = () => ['pg', 'in', 'pu', 'rt', 'bd', 'br', 'cf', 'dl', 'rw', 'pr', 'gd', 'scn', 'sc', 'dj', 'hg'].find(can);
+// halaman awal mengikuti tugas utama; menu Retur hanya jadi halaman awal untuk role Retur
+const HOME = [['Owner', 'pg'], ['Dev', 'pg'], ['Picker', 'pg'], ['Packing', 'scn'], ['Gudang', 'pr'], ['Retur', 'rt'], ['Admin', 'pr']];
+const firstPage = () => { const mine = roleList(), h = HOME.find(([r, p]) => mine.includes(r) && can(p)); return h ? h[1] : ['pg', 'in', 'pu', 'scn', 'pr', 'gd', 'sc', 'dj', 'hg', 'dl', 'rw', 'rt', 'bd', 'br', 'cf'].find(can) };
 let superDone = false;
 async function ensureSuper() { // dibuat sekali per sesi bila belum ada; bila ada, dipastikan tetap role-nya (password yang sudah diganti tidak ditimpa)
   if (superDone) return; superDone = true;
@@ -3150,7 +3185,10 @@ async function ensureSuper() { // dibuat sekali per sesi bila belum ada; bila ad
   } catch (e) { console.error('akun khusus', e); superDone = false }
 }
 function syncMe() { // data akun berubah (mis. role diganti pemilik) -> ikut diperbarui di perangkat ini
-  if (me) { const a = admins.find(x => x.username === me.username); if (a) { me.name = UN(a.name); me.roles = rolesOf(a); me.role = me.roles[0] } }
+  if (me) { const a = admins.find(x => x.username === me.username); if (a) {
+    me.name = UN(a.name); me.roles = rolesOf(a); me.role = me.roles[0];
+    store.set('pp_session', { username: me.username, name: me.name, role: me.role, roles: me.roles }); // HP menyimpan role TERBARU, bukan role saat login
+  } }
   applyRole();
 }
 function applyRole() {
