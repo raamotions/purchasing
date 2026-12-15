@@ -2738,8 +2738,9 @@ function scParseSheet(rows, f, sh, defDay) { // satu sheet -> daftar baris menta
   };
   rows.forEach((r, i) => {
     const ln = i + 1;
-    if (lg) { // Activity Log: PIC = A, No. Resi = angka setelah "Pesanan: " di D, Waktu Scan = E, Ekspedisi dikosongkan (tampil "-")
+    if (lg) { // Activity Log (baris dengan kata MEJA di kolom A dilewati): PIC = A, No. Resi = angka setelah "Pesanan: " di D, Waktu Scan = E, Ekspedisi dikosongkan (tampil "-")
       if (/^akun$/i.test(String(r[0] || '').trim())) return; // baris judul
+      if (/MEJA/i.test(String(r[0] || ''))) return; // akun MEJA (mis. MEJA2@..., MEJA3@...) tidak ikut masuk hasil data
       if ((r[3] === '' || r[3] == null) && (r[4] === '' || r[4] == null)) return;
       add(ln, '', scLogResi(r[3]), r[4], r[0]);
     }
