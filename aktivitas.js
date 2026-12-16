@@ -1,6 +1,7 @@
 /* AKTIVITAS KARYAWAN.
    - Setiap akun yang login mencatat menit aktif per jam (web terlihat di layar DAN disentuh / diketik dalam 2 menit terakhir).
    - Disimpan di koleksi "activity", satu dokumen per akun, dikirim paling sering 1x per menit dan hanya saat aktif (hemat kuota).
+   - Posisi: menu / fitur / alat yang sedang dibuka tiap akun (mis. Retur › COD Gagal · Kamera scan aktif) ikut tercatat dan tampil di bawah label "Sedang on".
    - Kartu "Karyawan & Aktivitas" di menu Profil hanya untuk Owner & Developer, diperbarui realtime. */
 (function () {
   'use strict';
@@ -14,9 +15,40 @@
   let devId = '';
   try { devId = localStorage.getItem('pp_dev') || ''; if (!devId) localStorage.setItem('pp_dev', devId = 'd' + Math.random().toString(36).slice(2, 10)) } catch (e) { devId = 'd' + Math.random().toString(36).slice(2, 10) }
   let beatUser = '', lastBeat = 0;
+
+  /* ---------- posisi: sedang di menu / fitur / alat apa ---------- */
+  const txt = el => el ? el.textContent.replace(/[▾\s]+/g, ' ').trim() : '';
+  const shown = el => !!el && !el.hidden && !el.closest('[hidden]');
+  function place() {
+    try {
+      const sec = document.querySelector('.sec.on'); if (!sec) return '';
+      const t = sec.id, item = (window.TT && TT[t] && TT[t][0]) || t;
+      let grp = ''; document.querySelectorAll('.ng').forEach(g => { if (g.dataset.p.split(',').includes(t)) grp = txt(g.firstElementChild) });
+      let out = grp && grp !== item ? grp + ' › ' + item : item;
+      const more = [];
+      if (t === 'cf') { let tab = ''; try { tab = cfTab } catch (e) { } if (tab) more.push('Tab ' + tab); if (shown(document.getElementById('cfVid'))) more.push('Kamera scan retur aktif') }
+      if (t === 'scn' && shown(document.getElementById('snCamBox'))) more.push('Kamera scan aktif');
+      if (t === 'hg') { const b = document.querySelector('#hgTabs .on'); if (b) more.push(txt(b)) }
+      const m = Array.from(document.querySelectorAll('.modal')).filter(x => !x.hidden && x.id !== 'lmdl').pop();
+      if (m) { const h = txt(m.querySelector('h3')); if (h) more.push('Membuka ' + h) }
+      return more.length ? out + ' · ' + more.join(' · ') : out;
+    } catch (e) { return '' }
+  }
+  let wherePut = '', whereT = 0;
+  function sendWhere(force) {
+    if (!me || document.hidden) return;
+    const w = place(); if (!w || (w === wherePut && !force)) return;
+    wherePut = w; const u = me.username, now = Date.now(), patch = { u, where: w, whereAt: now };
+    if (db) db.collection(COL).doc(u).set(patch, { merge: true }).catch(e => console.warn('aktivitas', e));
+    else { const all = store.get(LKEY, {}), cur = all[u] || { u, days: {} }; Object.assign(cur, patch); all[u] = cur; store.set(LKEY, all) }
+  }
+  const whereSoon = () => { clearTimeout(whereT); whereT = setTimeout(() => sendWhere(false), 1500) }; // ditunda agar hemat tulis
+  new MutationObserver(whereSoon).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
+  document.addEventListener('click', e => { if (e.target.closest('.cftab,[data-hgpf],nav button')) whereSoon() }, true);
   function hadir(u, on) {
     const now = Date.now(); beatUser = on ? u : ''; lastBeat = on ? now : 0;
     const patch = { u, seen: now };
+    if (on) { const w = place(); if (w) { patch.where = w; patch.whereAt = now; wherePut = w } }
     if (db) {
       patch.dev = { [devId]: on ? now : firebase.firestore.FieldValue.delete() };
       db.collection(COL).doc(u).set(patch, { merge: true }).catch(e => console.warn('aktivitas', e));
@@ -78,7 +110,7 @@
   }
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { if (Object.keys(pend).length) flush(); if (beatUser) hadir(beatUser, false) }
-    else { openAt = lastInput = Date.now(); sentOpen = ''; tick() }
+    else { openAt = lastInput = Date.now(); sentOpen = ''; wherePut = ''; tick() }
   });
   setInterval(tick, 5000); setTimeout(tick, 1500);
 
@@ -109,7 +141,7 @@
     const sel = pick[a.username], nowH = selDay === dayWIB(Date.now()) ? hourWIB(Date.now()) : -1;
     const av = a.photo ? `<img class="akav" alt="" src="${esc(a.photo)}">` : `<span class="akav">${esc((a.name || '?')[0])}</span>`;
     return `<article class="akc">
-      <div class="akh"><span class="akpp">${av}<i class="akdot${online ? ' on' : ''}"></i></span><div class="akn"><b>${esc(a.name)}</b><small>@${esc(a.username)}</small></div><span class="akst${online ? ' on' : ''}"><i class="akdot${online ? ' on' : ''}"></i>${online ? 'Sedang on' : 'Tidak di web'}</span></div>
+      <div class="akh"><span class="akpp">${av}<i class="akdot${online ? ' on' : ''}"></i></span><div class="akn"><b>${esc(a.name)}</b><small>@${esc(a.username)}</small></div><div class="akso"><span class="akst${online ? ' on' : ''}"><i class="akdot${online ? ' on' : ''}"></i>${online ? 'Sedang on' : 'Tidak di web'}</span>${online && d.where ? `<span class="akwh" title="Posisi sejak ${esc(jam(d.whereAt || Date.now()))}">📍 ${esc(d.where)}</span>` : ''}</div></div>
       <div class="akr">${rolesOf(a).map(r => `<span class="tag">${esc(r)}</span>`).join('')}</div>
       <dl class="akd"><div><dt>Terakhir buka web</dt><dd>${when(d.open)}</dd></div><div><dt>Terakhir dipakai</dt><dd>${online ? 'Sekarang' : when(dipakai)}</dd></div></dl>
       <div class="akt"><span>Aktif per jam</span><b>Total ${dur(total)}</b></div>
@@ -148,7 +180,7 @@
   }
 
   const _go = window.go;
-  window.go = function (t) { _go(t); if (onPf()) mount(); else stopListen() };
+  window.go = function (t) { _go(t); whereSoon(); if (onPf()) mount(); else stopListen() };
   const _rw = window.renderWho;
   window.renderWho = function () { _rw.apply(this, arguments); try { if (!me) { stopListen(); const c = $('#akCard'); if (c) c.remove(); sentOpen = '' } else if (onPf()) mount() } catch (e) { console.error('aktivitas', e) } };
   setInterval(() => { if (onPf() && boss() && !document.hidden) { if (!db) data = store.get(LKEY, {}); draw() } }, 20000);
