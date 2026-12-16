@@ -230,6 +230,8 @@ function refresh() {
   if ($('#sc').classList.contains('on')) renderSc();
   if ($('#scn').classList.contains('on')) renderSn();
   if (window.renderCf && $('#cf').classList.contains('on')) renderCf();
+  if (window.renderGs && $('#gs').classList.contains('on')) renderGs();
+  if (window.renderPk && $('#pk').classList.contains('on')) renderPk();
   renderNotif();
 }
 let rfT = 0;
@@ -270,7 +272,7 @@ function startSync() {
 }
 
 /* ---------- menu & hamburger ---------- */
-const TT = { hg: ['Hitungan', 'Hitung harga jual per marketplace (Tiktok & Shopee)'], cf: ['COD Gagal', 'Scan retur COD gagal dan cocokkan dengan manifest ekspedisi'], pg: ['Pengajuan', 'Hari ini tampil di atas; hari sebelumnya masuk riwayat per bulan (ganti hari pukul 00.00 WIB)'], in: ['Input Barang Masuk', 'Catat barang yang diterima berdasarkan pengajuan'], pu: ['Purchase', 'Riwayat penerimaan barang'], rt: ['Input Retur', 'Form retur / pengembalian barang'], bd: ['Laporan Retur', 'Hasil input retur marketplace, bisa diedit'], rw: ['Riwayat', 'Riwayat edit & hapus; data lama bisa dipulihkan'], ow: ['Dashboard Khusus', 'Kontrol admin & analisa pemasaran (khusus pemilik)'], dl: ['Download', 'Riwayat export Excel / PDF, bisa difilter dan diexport gabungan'], pr: ['Database Produk', 'Input produk satuan / massal (SKU, varian, Barcode & QR) dan stok produk'], gd: ['Barang Gudang', 'Cek barang retur / cancel yang tersedia sebelum mengajukan lagi'], br: ['Barang Retur', 'Input barang retur; otomatis masuk ke Barang Gudang'], scn: ['Scan', 'Scan Barcode / QR lewat kamera; hasil masuk ke Data Scanner dan hanya terlihat oleh akun yang men-scan'], sc: ['Data Scanner', 'Upload data scan dari Excel (ekspedisi, resi, jam scan, PIC); hari ini tampil di atas, sebelumnya masuk riwayat'], dj: ['Data Penjualan', 'Upload data BigSeller (resi, produk, variasi, jumlah, jasa kirim, marketplace, toko); hanya Owner & Admin'] };
+const TT = { gs: ['Gudang Sukses', 'Surat jalan pengajuan barang online per kode asal, siap di-print (A4)'], pk: ['Picker Gudang', 'Hilangkan barang yang tidak ada dari daftar, lalu Submit'], hg: ['Hitungan', 'Hitung harga jual per marketplace (Tiktok & Shopee)'], cf: ['COD Gagal', 'Scan retur COD gagal dan cocokkan dengan manifest ekspedisi'], pg: ['Pengajuan', 'Hari ini tampil di atas; hari sebelumnya masuk riwayat per bulan (ganti hari pukul 00.00 WIB)'], in: ['Input Barang Masuk', 'Catat barang yang diterima berdasarkan pengajuan'], pu: ['Purchase', 'Riwayat penerimaan barang'], rt: ['Input Retur', 'Form retur / pengembalian barang'], bd: ['Laporan Retur', 'Hasil input retur marketplace, bisa diedit'], rw: ['Riwayat', 'Riwayat edit & hapus; data lama bisa dipulihkan'], ow: ['Dashboard Khusus', 'Kontrol admin & analisa pemasaran (khusus pemilik)'], dl: ['Download', 'Riwayat export Excel / PDF, bisa difilter dan diexport gabungan'], pr: ['Database Produk', 'Input produk satuan / massal (SKU, varian, Barcode & QR) dan stok produk'], gd: ['Barang Gudang', 'Cek barang retur / cancel yang tersedia sebelum mengajukan lagi'], br: ['Barang Retur', 'Input barang retur; otomatis masuk ke Barang Gudang'], scn: ['Scan', 'Scan Barcode / QR lewat kamera; hasil masuk ke Data Scanner dan hanya terlihat oleh akun yang men-scan'], sc: ['Data Scanner', 'Upload data scan dari Excel (ekspedisi, resi, jam scan, PIC); hari ini tampil di atas, sebelumnya masuk riwayat'], dj: ['Data Penjualan', 'Upload data BigSeller (resi, produk, variasi, jumlah, jasa kirim, marketplace, toko); hanya Owner & Admin'] };
 function go(t) {
   if (!can(t)) { t = firstPage(); if (!t) return }
   $$('nav button[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === t));
@@ -294,6 +296,8 @@ function go(t) {
   if (t === 'pg') renderReqs();
   if (t === 'in') refreshBlocks();
   if (t === 'dj' && window.renderDj) renderDj();
+  if (t === 'gs' && window.renderGs) renderGs();
+  if (t === 'pk' && window.renderPk) renderPk();
 }
 $$('nav button[data-t]').forEach(b => b.onclick = () => go(b.dataset.t));
 $$('.ng > button').forEach(b => b.onclick = e => { e.stopPropagation(); const g = b.parentElement, was = g.classList.contains('open'); $$('.ng').forEach(x => x.classList.remove('open')); g.classList.toggle('open', !was) });
@@ -3150,22 +3154,22 @@ $('#scXls').onclick = () => {
 
 /* ---------- ROLE & HAK AKSES ---------- */
 const ROLES = ['Admin', 'Gudang', 'Picker', 'Packing', 'Owner', 'Retur', 'Tamu']; // Tamu = masuk tanpa akun
-const PAGES = { pg: 'Pengajuan', in: 'Input Barang Masuk', pu: 'Purchase', dl: 'Download', rw: 'Riwayat', pr: 'Database Produk', gd: 'Barang Gudang', rt: 'Input Retur', bd: 'Laporan Retur', br: 'Barang Retur', scn: 'Scan (Packing)', sc: 'Data Scanner', dj: 'Data Penjualan', cf: 'COD Gagal', ow: 'Dashboard Khusus (gembok)', hg: 'Admin › Hitungan' };
+const PAGES = { pg: 'Pengajuan', in: 'Input Barang Masuk', pu: 'Purchase', dl: 'Download', rw: 'Riwayat', pr: 'Database Produk', gd: 'Barang Gudang', rt: 'Input Retur', bd: 'Laporan Retur', br: 'Barang Retur', scn: 'Scan (Packing)', sc: 'Data Scanner', dj: 'Data Penjualan', cf: 'COD Gagal', gs: 'Gudang Sukses', pk: 'Picker Gudang', ow: 'Dashboard Khusus (gembok)', hg: 'Admin › Hitungan' };
 const DEF_PERMS = {
   Admin: ['dl', 'rw', 'pr', 'gd', 'rt', 'bd', 'br', 'cf', 'dj', 'ow', 'hg'],
-  Gudang: ['pr', 'gd'],
-  Picker: ['pg', 'in', 'pu', 'gd'],
+  Gudang: ['pr', 'gd', 'gs'],
+  Picker: ['pg', 'in', 'pu', 'gd', 'gs', 'pk'],
   Packing: ['gd', 'scn', 'sc'],
-  Owner: ['pg', 'in', 'pu', 'dl', 'rw', 'pr', 'gd', 'rt', 'bd', 'br', 'cf', 'scn', 'sc', 'dj', 'ow', 'hg'],
-  Dev: ['pg', 'in', 'pu', 'dl', 'rw', 'pr', 'gd', 'rt', 'bd', 'br', 'cf', 'scn', 'sc', 'dj', 'ow', 'hg'], // sama seperti Owner
+  Owner: ['pg', 'in', 'pu', 'dl', 'rw', 'pr', 'gd', 'rt', 'bd', 'br', 'cf', 'scn', 'sc', 'dj', 'ow', 'hg', 'gs', 'pk'],
+  Dev: ['pg', 'in', 'pu', 'dl', 'rw', 'pr', 'gd', 'rt', 'bd', 'br', 'cf', 'scn', 'sc', 'dj', 'ow', 'hg', 'gs', 'pk'], // sama seperti Owner
   Retur: ['rt', 'bd', 'br', 'cf', 'gd'],
   Tamu: ['dl', 'rw', 'pr', 'gd']
 };
 const OLD_KEYS = ['pg', 'in', 'pu', 'dl', 'rw', 'pr', 'rt', 'bd', 'ow']; // halaman yang sudah ada saat pengaturan role lama disimpan
 const DEF_DESC = {
   Admin: 'Mengelola data: download, riwayat, produk, retur, COD gagal, data penjualan, dan Admin › Hitungan.',
-  Gudang: 'Mengelola database produk dan barang gudang.',
-  Picker: 'Mengakses Pengajuan, Input Barang Masuk, dan Purchase; mengambil barang sesuai pengajuan.',
+  Gudang: 'Mengelola database produk, barang gudang, dan surat jalan di Gudang Sukses (print).',
+  Picker: 'Mengakses Pengajuan, Input Barang Masuk, Purchase, Gudang Sukses, dan Picker Gudang; mengambil barang sesuai pengajuan.',
   Packing: 'Scan packing dan mengelola Data Scanner (upload & cari resi).',
   Owner: 'Pemilik: akses penuh termasuk Dashboard Khusus (kontrol admin, role, dan analisa).',
   Dev: 'Developer: akses penuh, fungsi dan fitur sama seperti Owner.',
@@ -3188,7 +3192,7 @@ const roleName = () => roleList().join(' + ');
 const can = k => k === 'pf' ? !!me : k === 'hs' ? (can('dl') || can('rw')) : hasRole('Owner') || roleList().some(r => permsOf(r).includes(k)); // Owner selalu boleh semua halaman; role ganda = gabungan akses semua rolenya
 // halaman awal mengikuti tugas utama; menu Retur hanya jadi halaman awal untuk role Retur
 const HOME = [['Owner', 'pg'], ['Dev', 'pg'], ['Picker', 'pg'], ['Packing', 'scn'], ['Gudang', 'pr'], ['Retur', 'rt'], ['Admin', 'pr']];
-const firstPage = () => { const mine = roleList(), h = HOME.find(([r, p]) => mine.includes(r) && can(p)); return h ? h[1] : ['pg', 'in', 'pu', 'scn', 'pr', 'gd', 'sc', 'dj', 'hg', 'dl', 'rw', 'rt', 'bd', 'br', 'cf'].find(can) };
+const firstPage = () => { const mine = roleList(), h = HOME.find(([r, p]) => mine.includes(r) && can(p)); return h ? h[1] : ['pg', 'in', 'pu', 'scn', 'pr', 'gd', 'sc', 'dj', 'hg', 'dl', 'rw', 'rt', 'bd', 'br', 'cf', 'gs', 'pk'].find(can) };
 let superDone = false;
 async function ensureSuper() { // dibuat sekali per sesi bila belum ada; bila ada, dipastikan tetap role-nya (password yang sudah diganti tidak ditimpa)
   if (superDone) return; superDone = true;

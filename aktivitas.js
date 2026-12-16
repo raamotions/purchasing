@@ -28,6 +28,7 @@
       let grp = ''; document.querySelectorAll('.ng').forEach(g => { if (g.dataset.p.split(',').includes(t)) grp = txt(g.firstElementChild) });
       const more = [];
       if (t === 'cf') { let tab = ''; try { tab = cfTab } catch (e) { } if (tab) more.push('Tab ' + tab); if (shown(document.getElementById('cfVid'))) more.push('Kamera scan retur aktif') }
+      if (t === 'gs' || t === 'pk') { try { more.push('Folder ' + gsTabOf(t)) } catch (e) { } }
       if (t === 'scn' && shown(document.getElementById('snCamBox'))) more.push('Kamera scan aktif');
       if (t === 'hg') { const b = document.querySelector('#hgTabs .on'); if (b) more.push('Platform ' + txt(b)) }
       const m = Array.from(document.querySelectorAll('.modal')).filter(x => !x.hidden && x.id !== 'lmdl').pop();

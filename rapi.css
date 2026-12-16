@@ -110,3 +110,24 @@
 .akwl{margin:0;display:grid;gap:5px}
 .akwl>div{display:grid;grid-template-columns:54px 1fr;gap:8px}
 .akwl dt{opacity:.75}.akwl dd{margin:0;font-weight:600}
+
+/* Gudang Sukses & Picker Gudang */
+.sj{border:1px solid var(--line);border-radius:12px;margin:10px 0;background:var(--card,transparent);overflow:hidden}
+.sj>summary{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:12px 14px;cursor:pointer;list-style:none}
+.sj>summary::-webkit-details-marker{display:none}
+.sj>summary span:not(.tag){color:var(--mute);font-size:13px}
+.sjst{margin-left:auto}.sjst.wait{background:#fff4d6;color:#a06a00}.sjst.ok{background:#e1f4ea;color:var(--ok)}
+.sj-doc{padding:4px 16px 16px;border-top:1px solid var(--line)}
+.sj-hd{padding:12px 0 6px}.sj-t{text-align:center;font-weight:800;letter-spacing:.4px;margin-bottom:10px}
+.sj-hd dl{margin:0 0 6px;display:grid;gap:3px}.sj-hd dl>div{display:flex;gap:6px}.sj-hd dt{width:120px;font-weight:700;flex:none}.sj-hd dd{margin:0;overflow-wrap:anywhere}
+.sj-th{font-weight:800;margin-top:6px}
+.sj table{min-width:0}.sj .tw{margin-top:8px}
+.sj th:first-child,.sj td:first-child{width:46px;text-align:center}
+.sj-sw{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;vertical-align:-1px;border:1px solid rgba(0,0,0,.2)}
+.sj-none{color:var(--mute)}
+.sj-gray td{background:rgba(120,130,145,.18);color:var(--mute)}
+.sj-x{width:52px;text-align:center}
+.sj-xb{width:30px;height:30px;border-radius:8px;border:1px solid #f0b9b9;background:#fde8e8;color:var(--bad);font-weight:800;cursor:pointer;line-height:1;padding:0}
+.sj-ft{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-top:12px}
+.sj-info{font-size:12.5px;color:var(--mute)}
+@media(max-width:700px){.sj-ft .btn{width:100%}.sj-hd dt{width:104px}}

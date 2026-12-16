@@ -17,7 +17,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%F0%9F%9B%8D%EF%B8%8F%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css?v=78">
 <link rel="stylesheet" href="theme.css?v=3">
-<link rel="stylesheet" href="rapi.css?v=5">
+<link rel="stylesheet" href="rapi.css?v=6">
 <script>try{var _t=localStorage.getItem("ui_theme");if(_t)document.documentElement.setAttribute("data-theme",_t);document.documentElement.setAttribute("data-anim",localStorage.getItem("ui_anim")==="0"?"off":"on")}catch(e){}</script>
 </head>
 <body>
@@ -36,6 +36,7 @@
       <div class="ng" id="ngPacking" data-p="scn,sc,dj"><button type="button" aria-haspopup="true">Packing ▾</button><div class="sub"><button data-t="scn">Scan</button><button data-t="sc">Data Scanner</button><button data-t="dj">Data Penjualan</button></div></div>
       <div class="ng" id="ngRetur" data-p="rt,bd,br,cf"><button type="button" aria-haspopup="true">Retur ▾</button><div class="sub"><button data-t="rt">Input Retur</button><button data-t="bd">Laporan Retur</button><button data-t="br">Barang Retur</button><button data-t="cf">COD Gagal</button></div></div>
       <div class="ng" id="ngProduk" data-p="pr,gd"><button type="button" aria-haspopup="true">Produk ▾</button><div class="sub"><button data-t="pr">Database Produk</button><button data-t="gd">Barang Gudang</button></div></div>
+      <div class="ng" id="ngGudangSukses" data-p="gs,pk"><button type="button" aria-haspopup="true">Gudang Sukses ▾</button><div class="sub"><button data-t="gs">Gudang Sukses</button><button data-t="pk">Picker Gudang</button></div></div>
       <button data-t="hs">History</button>
     </nav>
     <button id="burger" aria-label="Menu" hidden>☰</button>
@@ -584,6 +585,28 @@
 
   <!-- PROFIL (dibuka dari nama akun di pojok kanan atas) -->
   <section class="sec" id="pf"></section>
+
+  <!-- GUDANG SUKSES -->
+  <section class="sec" id="gs">
+    <div class="card">
+      <h3>Gudang Sukses</h3>
+      <p class="hint">Surat jalan dari menu Pengajuan, dikelompokkan per kode asal barang. Setelah Picker Gudang submit, tombol Print (A4) muncul. Baris abu-abu = barang yang tidak ada di hasil Picker.</p>
+      <div class="cftabs" id="gsTabs"></div>
+      <div id="gsBody"></div>
+    </div>
+  </section>
+
+  <!-- PICKER GUDANG -->
+  <section class="sec" id="pk">
+    <div class="card">
+      <h3>Picker Gudang</h3>
+      <p class="hint">Cek barang sesuai surat jalan. Klik ✕ untuk menghilangkan barang yang tidak ada dari daftar, lalu klik Submit. Setelah Submit, statusnya menjadi "Menunggu di Print" dan surat jalan masuk ke menu Gudang Sukses.</p>
+      <div class="msg" id="pkMsg"></div>
+      <div class="cftabs" id="pkTabs"></div>
+      <div id="pkBody"></div>
+    </div>
+  </section>
+
 </main>
 
 <button type="button" id="toTop" class="totop" aria-label="Ke atas" title="Ke atas" hidden>↑</button>
@@ -960,14 +983,15 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="script.js?v=112"></script>
+<script src="script.js?v=113"></script>
 <script src="cod.js?v=39"></script>
+<script src="gudangsukses.js?v=1"></script>
 <script src="penjualan.js?v=4"></script>
 <script src="hitungan.js?v=11"></script>
 <script src="history.js?v=1"></script>
 <script src="insight.js?v=2"></script>
 <script src="profil.js?v=2"></script>
-<script src="aktivitas.js?v=6"></script>
+<script src="aktivitas.js?v=7"></script>
 <script src="pwa.js?v=1"></script>
 <script src="theme.js?v=2"></script>
 <script src="stabil.js?v=4"></script>
