@@ -74,7 +74,7 @@
     if (page === 'pk') {
       const show = d.pending ? rows.filter(r => !rm.has(r.id)) : rows.filter(r => kept.has(r.id));
       body = `<thead><tr><th>No.</th><th>Produk</th><th>Varian</th><th>Ada/Diminta</th>${d.pending ? '<th class="sj-x"></th>' : ''}</tr></thead><tbody>` +
-        (show.length ? show.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.prod)}</td><td>${varCell(r)}</td><td>${NF(r.ada)}/${NF(r.min)}</td>${d.pending ? `<td class="sj-x"><button type="button" class="sj-xb" data-sjx="${esc(d.dk)}" data-id="${esc(r.id)}" title="Hilangkan dari daftar" aria-label="Hilangkan dari daftar">✕</button></td>` : ''}</tr>`).join('')
+        (show.length ? show.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.prod)}</td><td>${varCell(r)}</td><td><span class="sj-blank"></span> / ${NF(r.min)}</td>${d.pending ? `<td class="sj-x"><button type="button" class="sj-xb" data-sjx="${esc(d.dk)}" data-id="${esc(r.id)}" title="Hilangkan dari daftar" aria-label="Hilangkan dari daftar">✕</button></td>` : ''}</tr>`).join('')
           : `<tr><td colspan="5" class="sj-none" style="text-align:center">Semua barang sudah dihilangkan dari daftar.</td></tr>`) + '</tbody>';
       if (d.pending) foot = `<div class="sj-ft">${rm.size ? `<button type="button" class="lnk" data-sjrs="${esc(d.dk)}">Kembalikan ${rm.size} barang yang dihilangkan</button>` : '<span></span>'}<button type="button" class="btn" data-sjsub="${esc(d.dk)}"${show.length ? '' : ' disabled'}>Submit</button></div>`;
       else foot = `<div class="sj-ft"><span class="sj-info">Disubmit ${esc(fmt(d.subAt))} ${hm(d.subAt)}${d.subBy ? ' oleh ' + esc(d.subBy) : ''}. Cetak di menu Gudang Sukses.</span></div>`;
@@ -127,21 +127,35 @@
     render('pk');
   }
   function printDoc(d) {
-    const rows = rowsOf(d), kept = new Set(d.keep || []), now = Date.now();
-    const tr = rows.map((r, i) => `<tr${kept.has(r.id) ? '' : ' class="g"'}><td class="c">${i + 1}</td><td>${esc(r.prod)}</td><td>${esc(r.vn || '-')}</td><td class="c">${NF(r.ada)}/${NF(r.min)}</td></tr>`).join('');
+    const rows = rowsOf(d), kept = new Set(d.keep || []), now = Date.now(), box = '<i class="bx"></i>'.repeat(5);
+    const tr = rows.map((r, i) => `<tr${kept.has(r.id) ? '' : ' class="g"'}><td class="c">${i + 1}</td><td>${esc(r.prod)}</td><td>${esc(r.vn || '-')}</td><td class="c ad">${box}<span class="sl">/</span><b>${NF(r.min)}</b></td></tr>`).join('');
     const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(sjNo(d))}</title><style>
-      @page{size:A4;margin:14mm}*{box-sizing:border-box}body{font-family:Arial,Helvetica,sans-serif;color:#111;font-size:12pt;margin:0}
-      h1{font-size:16pt;text-align:center;margin:0 0 14px;letter-spacing:.5px}
-      dl{margin:0 0 8px}dl div{display:flex;margin:3px 0}dt{width:150px;font-weight:700}dd{margin:0}
-      .th{font-size:13pt;font-weight:700;margin:10px 0 8px}
-      table{width:100%;border-collapse:collapse}th,td{border:1px solid #333;padding:6px 8px;font-size:11pt;text-align:left}th{background:#e8e8e8}
-      .c{text-align:center}tr.g td{background:#e4e4e4;color:#888}tr{page-break-inside:avoid}
-      .ft{margin-top:10px;font-size:9pt;color:#666}</style></head><body>
-      <h1>SURAT JALAN PENGAJUAN BARANG ONLINE</h1>
-      <dl><div><dt>No. Surat Jalan</dt><dd>: ${esc(sjNo(d))}</dd></div><div><dt>Nama Admin</dt><dd>: ${esc(d.adm || '-')}</dd></div><div><dt>Kode Barang</dt><dd>: ${esc(d.src)}</dd></div></dl>
+      @page{size:A4;margin:16mm 15mm}*{box-sizing:border-box}
+      body{font-family:"Times New Roman",Times,serif;color:#000;font-size:12pt;margin:0;line-height:1.35}
+      .kop{text-align:center;padding-bottom:8px;margin-bottom:14px;border-bottom:3px double #000}
+      h1{font-size:15pt;margin:0;letter-spacing:.6px;text-transform:uppercase}
+      .info{margin:0 0 10px}.info div{display:flex;margin:2px 0}.info dt{width:135px;font-weight:700}.info dd{margin:0}
+      .th{font-size:12.5pt;font-weight:700;margin:12px 0 6px}
+      table{width:100%;border-collapse:collapse}th,td{border:1px solid #000;padding:6px 8px;font-size:11pt;text-align:left;vertical-align:middle}
+      th{background:#e9e9e9;text-transform:uppercase;font-size:10pt;letter-spacing:.3px}
+      .c{text-align:center}tr.g td{background:#e2e2e2;color:#7a7a7a}tr{page-break-inside:avoid}
+      td.ad{white-space:nowrap}.bx{display:inline-block;width:5.2mm;height:5.2mm;border:1px solid #000;margin-right:1.4mm;vertical-align:middle;background:#fff}
+      .ad .sl{margin:0 2.2mm 0 .6mm;vertical-align:middle}.ad b{display:inline-block;min-width:9mm;text-align:left;vertical-align:middle;font-weight:700}
+      .note{margin-top:8px;font-size:9.5pt;color:#555}
+      .ttd{margin-top:26px;page-break-inside:avoid}.ttd p{margin:0 0 6px}
+      .sg{display:flex;justify-content:space-between;gap:20mm}.sg>div{flex:1;text-align:center}
+      .sg .role{font-weight:700}.sg .sp{height:24mm}
+      .sg .ln{border-top:1px solid #000;margin:0 6mm}.sg .cap{font-size:9.5pt;color:#444;margin-top:3px}
+      .ft{margin-top:18px;font-size:9pt;color:#666;text-align:right}</style></head><body>
+      <div class="kop"><h1>Surat Jalan Pengajuan Barang Online</h1></div>
+      <dl class="info"><div><dt>No. Surat Jalan</dt><dd>: ${esc(sjNo(d))}</dd></div><div><dt>Nama Admin</dt><dd>: ${esc(d.adm || '-')}</dd></div><div><dt>Kode Barang</dt><dd>: ${esc(d.src)}</dd></div></dl>
       <div class="th">Tahap ${d.tahap}</div>
-      <table><thead><tr><th class="c" style="width:44px">No.</th><th>Produk</th><th>Varian</th><th class="c" style="width:110px">Ada/Diminta</th></tr></thead><tbody>${tr}</tbody></table>
-      <div class="ft">Baris abu-abu = tidak ada di hasil Picker. Dicetak ${esc(fmt(now))} ${hm(now)}</div></body></html>`;
+      <table><thead><tr><th class="c" style="width:12mm">No.</th><th>Produk</th><th style="width:34mm">Varian</th><th class="c" style="width:62mm">Ada / Diminta</th></tr></thead><tbody>${tr}</tbody></table>
+      <div class="note">Baris abu-abu = tidak ada di hasil Picker.</div>
+      <div class="ttd"><p>Tertanda,</p>
+        <div class="sg"><div><div class="role">Admin Online</div><div class="sp"></div><div class="ln"></div><div class="cap">Nama &amp; Tanda Tangan</div></div>
+        <div><div class="role">Picker Gudang</div><div class="sp"></div><div class="ln"></div><div class="cap">Nama &amp; Tanda Tangan</div></div></div></div>
+      <div class="ft">Dicetak ${esc(fmt(now))} ${hm(now)}</div></body></html>`;
     const f = document.createElement('iframe'); f.setAttribute('aria-hidden', 'true'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
     document.body.appendChild(f); const w = f.contentWindow; w.document.open(); w.document.write(html); w.document.close();
     setTimeout(() => { try { w.focus(); w.print() } catch (e) { alert('Browser tidak bisa mencetak dari halaman ini.') } setTimeout(() => f.remove(), 3000) }, 350);

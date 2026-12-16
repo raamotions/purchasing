@@ -3153,12 +3153,13 @@ $('#scXls').onclick = () => {
 };
 
 /* ---------- ROLE & HAK AKSES ---------- */
-const ROLES = ['Admin', 'Gudang', 'Picker', 'Packing', 'Owner', 'Retur', 'Tamu']; // Tamu = masuk tanpa akun
+const ROLES = ['Admin', 'Gudang', 'Picker', 'Adm. Sukses', 'Packing', 'Owner', 'Retur', 'Tamu']; // Tamu = masuk tanpa akun
 const PAGES = { pg: 'Pengajuan', in: 'Input Barang Masuk', pu: 'Purchase', dl: 'Download', rw: 'Riwayat', pr: 'Database Produk', gd: 'Barang Gudang', rt: 'Input Retur', bd: 'Laporan Retur', br: 'Barang Retur', scn: 'Scan (Packing)', sc: 'Data Scanner', dj: 'Data Penjualan', cf: 'COD Gagal', gs: 'Gudang Sukses', pk: 'Picker Gudang', ow: 'Dashboard Khusus (gembok)', hg: 'Admin › Hitungan' };
 const DEF_PERMS = {
   Admin: ['dl', 'rw', 'pr', 'gd', 'rt', 'bd', 'br', 'cf', 'dj', 'ow', 'hg'],
   Gudang: ['pr', 'gd', 'gs'],
   Picker: ['pg', 'in', 'pu', 'gd', 'gs', 'pk'],
+  'Adm. Sukses': ['gs', 'pk'],
   Packing: ['gd', 'scn', 'sc'],
   Owner: ['pg', 'in', 'pu', 'dl', 'rw', 'pr', 'gd', 'rt', 'bd', 'br', 'cf', 'scn', 'sc', 'dj', 'ow', 'hg', 'gs', 'pk'],
   Dev: ['pg', 'in', 'pu', 'dl', 'rw', 'pr', 'gd', 'rt', 'bd', 'br', 'cf', 'scn', 'sc', 'dj', 'ow', 'hg', 'gs', 'pk'], // sama seperti Owner
@@ -3170,6 +3171,7 @@ const DEF_DESC = {
   Admin: 'Mengelola data: download, riwayat, produk, retur, COD gagal, data penjualan, dan Admin › Hitungan.',
   Gudang: 'Mengelola database produk, barang gudang, dan surat jalan di Gudang Sukses (print).',
   Picker: 'Mengakses Pengajuan, Input Barang Masuk, Purchase, Gudang Sukses, dan Picker Gudang; mengambil barang sesuai pengajuan.',
+  'Adm. Sukses': 'Mengelola surat jalan di Gudang Sukses (print A4) dan Picker Gudang.',
   Packing: 'Scan packing dan mengelola Data Scanner (upload & cari resi).',
   Owner: 'Pemilik: akses penuh termasuk Dashboard Khusus (kontrol admin, role, dan analisa).',
   Dev: 'Developer: akses penuh, fungsi dan fitur sama seperti Owner.',
@@ -3191,7 +3193,7 @@ const hasRole = r => roleList().includes(r) || (r === 'Owner' && roleList().incl
 const roleName = () => roleList().join(' + ');
 const can = k => k === 'pf' ? !!me : k === 'hs' ? (can('dl') || can('rw')) : hasRole('Owner') || roleList().some(r => permsOf(r).includes(k)); // Owner selalu boleh semua halaman; role ganda = gabungan akses semua rolenya
 // halaman awal mengikuti tugas utama; menu Retur hanya jadi halaman awal untuk role Retur
-const HOME = [['Owner', 'pg'], ['Dev', 'pg'], ['Picker', 'pg'], ['Packing', 'scn'], ['Gudang', 'pr'], ['Retur', 'rt'], ['Admin', 'pr']];
+const HOME = [['Owner', 'pg'], ['Dev', 'pg'], ['Picker', 'pg'], ['Adm. Sukses', 'gs'], ['Packing', 'scn'], ['Gudang', 'pr'], ['Retur', 'rt'], ['Admin', 'pr']];
 const firstPage = () => { const mine = roleList(), h = HOME.find(([r, p]) => mine.includes(r) && can(p)); return h ? h[1] : ['pg', 'in', 'pu', 'scn', 'pr', 'gd', 'sc', 'dj', 'hg', 'dl', 'rw', 'rt', 'bd', 'br', 'cf', 'gs', 'pk'].find(can) };
 let superDone = false;
 async function ensureSuper() { // dibuat sekali per sesi bila belum ada; bila ada, dipastikan tetap role-nya (password yang sudah diganti tidak ditimpa)
