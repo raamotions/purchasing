@@ -101,6 +101,12 @@
 .snm small{font-size:11px;color:var(--mute);overflow-wrap:anywhere}
 .scount{margin:0;padding:6px 10px;font-size:12px;color:var(--mute);flex:none}
 
-/* posisi karyawan (menu / fitur yang sedang dibuka) di bawah label Sedang on */
-.akso{display:flex;flex-direction:column;align-items:flex-end;gap:4px;max-width:58%;min-width:0;flex:none}
-.akwh{font-size:11.5px;line-height:1.3;color:var(--mute);text-align:right;overflow-wrap:anywhere}
+/* posisi karyawan: ikon (?) di sebelah Sedang on, ketuk untuk melihat menu / fitur yang sedang dibuka */
+.akso{display:flex;align-items:center;gap:6px;flex:none}
+.akq{width:22px;height:22px;padding:0;border-radius:50%;border:1px solid var(--line);background:var(--inp);color:var(--mute);font-size:12px;font-weight:700;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.akq.sel{background:#e1f4ea;color:#1f7a47;border-color:#22b45a}
+.akwh{font-size:13px;line-height:1.35;padding:8px 10px;border-radius:10px;background:#e1f4ea;color:#1f7a47;overflow-wrap:anywhere}
+.akwh small{opacity:.75}
+.akwl{margin:0;display:grid;gap:5px}
+.akwl>div{display:grid;grid-template-columns:54px 1fr;gap:8px}
+.akwl dt{opacity:.75}.akwl dd{margin:0;font-weight:600}

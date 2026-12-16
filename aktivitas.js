@@ -21,24 +21,26 @@
   const shown = el => !!el && !el.hidden && !el.closest('[hidden]');
   function place() {
     try {
-      const sec = document.querySelector('.sec.on'); if (!sec) return '';
-      const t = sec.id, item = (window.TT && TT[t] && TT[t][0]) || t;
+      const sec = document.querySelector('.sec.on'); if (!sec) return null;
+      const t = sec.id, nb = document.querySelector('nav button[data-t="' + t + '"]');
+      let item = ''; try { item = TT[t][0] } catch (e) { } // TT = const di script.js (bukan properti window)
+      item = item || txt(nb) || t;
       let grp = ''; document.querySelectorAll('.ng').forEach(g => { if (g.dataset.p.split(',').includes(t)) grp = txt(g.firstElementChild) });
-      let out = grp && grp !== item ? grp + ' › ' + item : item;
       const more = [];
       if (t === 'cf') { let tab = ''; try { tab = cfTab } catch (e) { } if (tab) more.push('Tab ' + tab); if (shown(document.getElementById('cfVid'))) more.push('Kamera scan retur aktif') }
       if (t === 'scn' && shown(document.getElementById('snCamBox'))) more.push('Kamera scan aktif');
-      if (t === 'hg') { const b = document.querySelector('#hgTabs .on'); if (b) more.push(txt(b)) }
+      if (t === 'hg') { const b = document.querySelector('#hgTabs .on'); if (b) more.push('Platform ' + txt(b)) }
       const m = Array.from(document.querySelectorAll('.modal')).filter(x => !x.hidden && x.id !== 'lmdl').pop();
       if (m) { const h = txt(m.querySelector('h3')); if (h) more.push('Membuka ' + h) }
-      return more.length ? out + ' · ' + more.join(' · ') : out;
-    } catch (e) { return '' }
+      return { m: grp || item, f: item, t: more.join(' · '), s: (grp ? grp + ' › ' : '') + item + (more.length ? ' · ' + more.join(' · ') : '') };
+    } catch (e) { return null }
   }
+  const wpatch = (w, now) => ({ where: w.s, wm: w.m, wf: w.f, wt: w.t, whereAt: now });
   let wherePut = '', whereT = 0;
   function sendWhere(force) {
     if (!me || document.hidden) return;
-    const w = place(); if (!w || (w === wherePut && !force)) return;
-    wherePut = w; const u = me.username, now = Date.now(), patch = { u, where: w, whereAt: now };
+    const w = place(); if (!w || (w.s === wherePut && !force)) return;
+    wherePut = w.s; const u = me.username, now = Date.now(), patch = Object.assign({ u }, wpatch(w, now));
     if (db) db.collection(COL).doc(u).set(patch, { merge: true }).catch(e => console.warn('aktivitas', e));
     else { const all = store.get(LKEY, {}), cur = all[u] || { u, days: {} }; Object.assign(cur, patch); all[u] = cur; store.set(LKEY, all) }
   }
@@ -48,7 +50,7 @@
   function hadir(u, on) {
     const now = Date.now(); beatUser = on ? u : ''; lastBeat = on ? now : 0;
     const patch = { u, seen: now };
-    if (on) { const w = place(); if (w) { patch.where = w; patch.whereAt = now; wherePut = w } }
+    if (on) { const w = place(); if (w) { Object.assign(patch, wpatch(w, now)); wherePut = w.s } }
     if (db) {
       patch.dev = { [devId]: on ? now : firebase.firestore.FieldValue.delete() };
       db.collection(COL).doc(u).set(patch, { merge: true }).catch(e => console.warn('aktivitas', e));
@@ -115,7 +117,7 @@
   setInterval(tick, 5000); setTimeout(tick, 1500);
 
   /* ---------- tampilan untuk Owner & Developer ---------- */
-  let data = {}, unsub = null, err = '', selDay = '', pick = {};
+  let data = {}, unsub = null, err = '', selDay = '', pick = {}, wh = {};
   const boss = () => !!me && hasRole('Owner');
   const onPf = () => { const e = $('#pf'); return !!(e && e.classList.contains('on')) };
 
@@ -134,6 +136,12 @@
   const when = t => t ? `${fmt(t)} ${jam(t)} <small>(${ago(t)})</small>` : '<small>Belum pernah tercatat</small>';
   const dur = m => m >= 60 ? Math.floor(m / 60) + ' j ' + (m % 60) + ' m' : m + ' mnt';
 
+  function where(d) {
+    if (!d.wm) return `<div class="akwh">${d.where ? '📍 ' + esc(d.where) : 'Posisi belum tercatat (menunggu karyawan pindah menu atau membuka ulang web).'}</div>`;
+    const row = (k, v) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`;
+    return `<dl class="akwh akwl">${row('Menu', d.wm)}${row('Fitur', d.wf || '-')}${row('Tools', d.wt || 'Tidak ada tools aktif')}${d.whereAt ? `<div><dt>Sejak</dt><dd>${jam(d.whereAt)} <small>(${ago(d.whereAt)})</small></dd></div>` : ''}</dl>`;
+  }
+
   function card(a) {
     const d = data[a.username] || {}, hours = (d.days && d.days[selDay]) || {};
     const v = Array.from({ length: 24 }, (_, h) => Math.min(60, hours['h' + hh(h)] || 0));
@@ -141,7 +149,8 @@
     const sel = pick[a.username], nowH = selDay === dayWIB(Date.now()) ? hourWIB(Date.now()) : -1;
     const av = a.photo ? `<img class="akav" alt="" src="${esc(a.photo)}">` : `<span class="akav">${esc((a.name || '?')[0])}</span>`;
     return `<article class="akc">
-      <div class="akh"><span class="akpp">${av}<i class="akdot${online ? ' on' : ''}"></i></span><div class="akn"><b>${esc(a.name)}</b><small>@${esc(a.username)}</small></div><div class="akso"><span class="akst${online ? ' on' : ''}"><i class="akdot${online ? ' on' : ''}"></i>${online ? 'Sedang on' : 'Tidak di web'}</span>${online && d.where ? `<span class="akwh" title="Posisi sejak ${esc(jam(d.whereAt || Date.now()))}">📍 ${esc(d.where)}</span>` : ''}</div></div>
+      <div class="akh"><span class="akpp">${av}<i class="akdot${online ? ' on' : ''}"></i></span><div class="akn"><b>${esc(a.name)}</b><small>@${esc(a.username)}</small></div><div class="akso"><span class="akst${online ? ' on' : ''}"><i class="akdot${online ? ' on' : ''}"></i>${online ? 'Sedang on' : 'Tidak di web'}</span>${online ? `<button type="button" class="akq${wh[a.username] ? ' sel' : ''}" data-q="${esc(a.username)}" aria-label="Sedang di menu apa" aria-expanded="${wh[a.username] ? 'true' : 'false'}" title="Lihat posisi">?</button>` : ''}</div></div>
+      ${online && wh[a.username] ? where(d) : ''}
       <div class="akr">${rolesOf(a).map(r => `<span class="tag">${esc(r)}</span>`).join('')}</div>
       <dl class="akd"><div><dt>Terakhir buka web</dt><dd>${when(d.open)}</dd></div><div><dt>Terakhir dipakai</dt><dd>${online ? 'Sekarang' : when(dipakai)}</dd></div></dl>
       <div class="akt"><span>Aktif per jam</span><b>Total ${dur(total)}</b></div>
@@ -170,7 +179,7 @@
         <select id="akDay" aria-label="Pilih hari"></select></div><div class="aksum" id="akSum"></div><div class="msg" id="akErr"></div><div class="akgrid" id="akGrid"></div>`;
       pf.firstElementChild.after(el);
       $('#akDay').onchange = e => { selDay = e.target.value; pick = {}; draw() };
-      $('#akGrid').onclick = e => { const b = e.target.closest('.akb'); if (b) { pick[b.dataset.u] = +b.dataset.h; draw() } };
+      $('#akGrid').onclick = e => { const q = e.target.closest('.akq'); if (q) { wh[q.dataset.q] = !wh[q.dataset.q]; draw(); return } const b = e.target.closest('.akb'); if (b) { pick[b.dataset.u] = +b.dataset.h; draw() } };
     }
     if (!el) return;
     const opts = Array.from({ length: KEEP }, (_, i) => dayWIB(Date.now() - i * DAY));
