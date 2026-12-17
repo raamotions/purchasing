@@ -144,9 +144,20 @@ function commit(ops = []) {
   }
   return true;
 }
+/* ---------- notifikasi singkat (toast): menggantikan alert() besar yang menutup layar ---------- */
+let toastT = 0;
+function toast(t, ms) {
+  let el = document.getElementById('toastBox');
+  if (!el) {
+    el = document.createElement('div'); el.id = 'toastBox';
+    el.style.cssText = 'position:fixed;left:50%;bottom:18px;transform:translateX(-50%);max-width:min(92vw,420px);z-index:99999;background:#1c3550;color:#fff;padding:10px 14px;border-radius:12px;font-size:13px;line-height:1.4;box-shadow:0 6px 22px rgba(0,0,0,.25);cursor:pointer;display:none';
+    el.onclick = () => { el.style.display = 'none' }; document.body.appendChild(el);
+  }
+  el.textContent = t; el.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => { el.style.display = 'none' }, ms || 5000);
+}
 let failShown = false;
 const isQuota = e => /resource-exhausted/.test((e && e.code) || '') || /quota/i.test((e && e.message) || '');
-const QUOTA_MSG = 'KUOTA GRATIS FIREBASE HABIS. Paket Spark hanya mengizinkan 50.000 pembacaan & 20.000 penulisan per hari. Selama kuota habis, data tidak bisa dibaca/disimpan di server. Kuota pulih otomatis tiap hari sekitar pukul 15.00 WIB. Agar tidak terulang: upgrade ke paket Blaze (tetap gratis selama di bawah kuota, tapi tidak terblokir) di Firebase Console > Usage and billing.';
+const QUOTA_MSG = 'Kuota gratis Firebase hari ini habis (50.000 baca / 20.000 tulis). Pulih otomatis sekitar pukul 15.00 WIB.';
 let persistOK = false; // true jika cache lokal Firestore aktif: data yang belum terkirim tetap aman di perangkat
 // Cek langsung ke server Firestore lewat REST (tanpa SDK). SDK Firebase diam-diam mengulang koneksi saat kuota habis / jaringan bermasalah,
 // jadi tanpa cek ini penyebab sebenarnya tidak pernah terlihat.
@@ -171,15 +182,15 @@ function whyText(p) {
   if (k === 'ok') return 'Server Firebase dapat dijangkau dan kuota masih normal, tetapi koneksi realtime tertahan (jaringan lambat/diblokir). Tunggu beberapa detik; jika status tidak berubah jadi "Tersinkron", coba ganti jaringan (Wi-Fi/data seluler) atau nonaktifkan ad-blocker, lalu refresh.';
   return 'Status server: ' + k + m;
 }
-async function failSync(e) {
+function failSync(e) { // pemberitahuan singkat, tidak berulang (quota: sekali per 15 menit; lainnya: sekali per menit)
   setSync('err');
-  if (failShown) return; failShown = true; setTimeout(() => failShown = false, 20000);
-  const c = (e && e.code) || '';
-  let why;
-  if (isQuota(e)) why = 'PENYEBAB: ' + QUOTA_MSG;
-  else if (c.includes('permission')) why = whyText({ k: 'PERMISSION_DENIED' });
-  else why = whyText(await probeServer());
-  alert('Data GAGAL tersinkron.\n\n' + why + (persistOK ? '\n\nData yang sudah Anda input tetap tersimpan di perangkat ini dan akan terkirim otomatis begitu server bisa dihubungi.' : ''));
+  if (failShown) return;
+  const c = (e && e.code) || '', q = isQuota(e);
+  failShown = true; setTimeout(() => failShown = false, q ? 15 * 60000 : 60000);
+  const keep = persistOK ? ' Data tersimpan di perangkat & terkirim otomatis nanti.' : '';
+  if (q) toast('⚠ Kuota Firebase hari ini habis (pulih ±15.00 WIB).' + keep, 7000);
+  else if (c.includes('permission')) toast('⚠ Firebase menolak akses. Cek Rules Firestore.', 6000);
+  else toast('⚠ Gagal sinkron. Cek koneksi internet.' + keep, 6000);
 }
 const hint = e => {
   const c = (e && e.code) || '';
@@ -242,7 +253,7 @@ function startSync() {
     firebase.initializeApp(FIREBASE_CONFIG); db = firebase.firestore(); db.settings({ experimentalAutoDetectLongPolling: true, merge: true }); setSync('wait');
     // cache lokal (IndexedDB): saat halaman dibuka ulang, data yang tidak berubah dibaca dari perangkat, bukan dari server -> hemat kuota baca
     try { db.enablePersistence({ synchronizeTabs: true }).then(() => persistOK = true).catch(() => {}) } catch (e) {}
-    const on = (c, fn) => db.collection(c).onSnapshot(s => { try { fn(s.docs.map(d => d.data()), s.metadata.fromCache) } catch (e) { console.error(c, e) } setSync(s.metadata.fromCache || s.metadata.hasPendingWrites ? 'wait' : 'ok'); refreshSoon() }, e => failSync(e));
+    const on = fsOn;
     on('products', a => products = a.sort(((c) => (x, y) => c.compare(String(x.name || ''), String(y.name || '')))(new Intl.Collator())));
     on('requests', (a, fc) => reqs = fixAdm('requests', a, fc).sort((x, y) => y.ts - x.ts));
     on('records', (a, fc) => records = fixAdm('records', a, fc).sort((x, y) => y.ts - x.ts));
@@ -261,20 +272,34 @@ function startSync() {
     on('returns', (a, fc) => returns = fixAdm('returns', a, fc).sort((x, y) => y.ts - x.ts));
     on('rgoods', (a, fc) => rgoods = fixAdm('rgoods', a, fc).sort((x, y) => y.ts - x.ts));
     on('pstock', (a, fc) => pstock = fixAdm('pstock', a, fc).sort((x, y) => y.ts - x.ts));
-    on('scans', (a, fc) => { scans = fixAdm('scans', a, fc); scCache = null });
-    on('codfail', a => codfail = a);
-    on('hitrec', a => hitRecs = a.sort((x, y) => y.ts - x.ts));
+    // koleksi besar yang jarang dipakai: baru dibaca dari server saat menunya dibuka (hemat kuota baca & lebih ringan saat web dibuka)
+    lazyOn('scans', (a, fc) => { scans = fixAdm('scans', a, fc); scCache = null });
+    lazyOn('codfail', a => codfail = a);
+    lazyOn('hitrec', a => hitRecs = a.sort((x, y) => y.ts - x.ts));
     on('settings', a => { rolesCfg = a.find(x => x.id === 'roles') || null; setTimeout(applyRole, 0); // hak akses dari server langsung diterapkan
       cfData = a.find(x => x.id === 'cfdata') || null; hitData = a.find(x => x.id === 'hitung') || null; const w = a.find(x => x.id === 'wa'); if (w && Array.isArray(w.nums)) { waNums = w.nums; store.set('pp_wa', waNums) } const w2 = a.find(x => x.id === 'waadm'); if (w2 && w2.map) { window.waAdmMap = w2.map; store.set('pp_waadm', w2.map) } applyRole() });
-    on('downloads', (a, fc) => downloads = fixAdm('downloads', a, fc).sort((x, y) => y.ts - x.ts));
-    on('hlog', (a, fc) => hlog = fixAdm('hlog', a, fc).sort((x, y) => y.ts - x.ts));
+    lazyOn('downloads', (a, fc) => downloads = fixAdm('downloads', a, fc).sort((x, y) => y.ts - x.ts));
+    lazyOn('hlog', (a, fc) => hlog = fixAdm('hlog', a, fc).sort((x, y) => y.ts - x.ts));
   } catch (e) { db = null; loadLocal(); setSync('err'); refresh() }
 }
+/* ---------- listener Firestore: fsOn = langsung aktif, lazyOn + lazyEnsure = aktif saat dibutuhkan ---------- */
+function fsOn(c, fn) {
+  return db.collection(c).onSnapshot(s => { try { fn(s.docs.map(d => d.data()), s.metadata.fromCache) } catch (e) { console.error(c, e) } setSync(s.metadata.fromCache || s.metadata.hasPendingWrites ? 'wait' : 'ok'); refreshSoon() }, e => failSync(e));
+}
+const LAZY = {}; // koleksi -> { fn, on, ready }
+const lazyOn = (c, fn) => { LAZY[c] = { fn, on: false, ready: false } };
+function lazyEnsure(...cs) {
+  if (!db) return;
+  cs.forEach(c => { const z = LAZY[c]; if (!z || z.on) return; z.on = true; fsOn(c, (a, fc) => { z.ready = true; z.fn(a, fc) }) });
+}
+const lazyReady = c => !db || !LAZY[c] || LAZY[c].ready;
+const PAGE_DATA = { scn: ['scans'], sc: ['scans'], cf: ['codfail'], hg: ['hitrec'], dl: ['hlog', 'downloads'], rw: ['hlog', 'downloads'], hs: ['hlog', 'downloads'], ow: ['hlog', 'downloads', 'scans'] };
 
 /* ---------- menu & hamburger ---------- */
 const TT = { gs: ['Gudang Sukses', 'Surat jalan pengajuan barang online per kode asal, siap di-print (A4)'], pk: ['Picker Gudang', 'Hilangkan barang yang tidak ada dari daftar, lalu Submit'], hg: ['Hitungan', 'Hitung harga jual per marketplace (Tiktok & Shopee)'], cf: ['COD Gagal', 'Scan retur COD gagal dan cocokkan dengan manifest ekspedisi'], pg: ['Pengajuan', 'Hari ini tampil di atas; hari sebelumnya masuk riwayat per bulan (ganti hari pukul 00.00 WIB)'], in: ['Input Barang Masuk', 'Catat barang yang diterima berdasarkan pengajuan'], pu: ['Purchase', 'Riwayat penerimaan barang'], rt: ['Input Retur', 'Form retur / pengembalian barang'], bd: ['Laporan Retur', 'Hasil input retur marketplace, bisa diedit'], rw: ['Riwayat', 'Riwayat edit & hapus; data lama bisa dipulihkan'], ow: ['Dashboard Khusus', 'Kontrol admin & analisa pemasaran (khusus pemilik)'], dl: ['Download', 'Riwayat export Excel / PDF, bisa difilter dan diexport gabungan'], pr: ['Database Produk', 'Input produk satuan / massal (SKU, varian, Barcode & QR) dan stok produk'], gd: ['Barang Gudang', 'Cek barang retur / cancel yang tersedia sebelum mengajukan lagi'], br: ['Barang Retur', 'Input barang retur; otomatis masuk ke Barang Gudang'], scn: ['Scan', 'Scan Barcode / QR lewat kamera; hasil masuk ke Data Scanner dan hanya terlihat oleh akun yang men-scan'], sc: ['Data Scanner', 'Upload data scan dari Excel (ekspedisi, resi, jam scan, PIC); hari ini tampil di atas, sebelumnya masuk riwayat'], dj: ['Data Penjualan', 'Upload data BigSeller (resi, produk, variasi, jumlah, jasa kirim, marketplace, toko); hanya Owner & Admin'] };
 function go(t) {
   if (!can(t)) { t = firstPage(); if (!t) return }
+  if (PAGE_DATA[t]) lazyEnsure(...PAGE_DATA[t]); // data menu ini baru dibaca saat menunya dibuka
   $$('nav button[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === t));
   $$('.ng').forEach(g => { g.classList.remove('open'); g.firstElementChild.classList.toggle('on', g.dataset.p.split(',').includes(t)) });
   $$('.sec').forEach(s => s.classList.toggle('on', s.id === t));
@@ -299,7 +324,11 @@ function go(t) {
   if (t === 'gs' && window.renderGs) renderGs();
   if (t === 'pk' && window.renderPk) renderPk();
 }
-$$('nav button[data-t]').forEach(b => b.onclick = () => go(b.dataset.t));
+// klik menu: tampilan menu langsung menutup & tombol langsung aktif, baru halaman digambar (tidak terasa macet saat datanya banyak)
+$$('nav button[data-t]').forEach(b => b.onclick = () => {
+  $('#nav').classList.remove('open'); $$('.ng').forEach(g => g.classList.remove('open')); b.classList.add('on');
+  requestAnimationFrame(() => setTimeout(() => go(b.dataset.t), 0));
+});
 $$('.ng > button').forEach(b => b.onclick = e => { e.stopPropagation(); const g = b.parentElement, was = g.classList.contains('open'); $$('.ng').forEach(x => x.classList.remove('open')); g.classList.toggle('open', !was) });
 $('#burger').onclick = e => { e.stopPropagation(); $('#nav').classList.toggle('open') };
 document.addEventListener('click', e => { if (!e.target.closest('#nav')) $('#nav').classList.remove('open'); if (!e.target.closest('.ng')) $$('.ng').forEach(g => g.classList.remove('open')) });
@@ -319,10 +348,12 @@ function fillAdm() { // daftar nama admin = akun terdaftar + nama yang sudah ter
   const names = seeAll() ? [...new Set(admins.map(a => a.name).concat(reqs.map(r => r.adm), records.map(r => r.adm), downloads.map(r => r.adm), hlog.map(r => r.adm), returns.map(r => r.adm), rgoods.map(r => r.adm)).filter(Boolean))].sort((a, b) => a.localeCompare(b)) : (me && me.name ? [me.name] : []);
   $$('.ownadm').forEach(w => w.hidden = !hasRole('Owner'));
   $$('.retadm').forEach(w => w.hidden = !retRole());
+  const sig = names.join('\u0001');
   $$('select[data-adm]').forEach(s => {
+    if (s._sig === sig) return; // daftar nama tidak berubah: jangan gambar ulang (hemat waktu)
     const v = s.value;
     s.innerHTML = `<option value="">${s.dataset.adm}</option>` + names.map(x => `<option>${esc(x)}</option>`).join('');
-    s.value = v;
+    s.value = v; s._sig = sig;
   });
 }
 /* ---------- tombol x (hapus teks) pada kolom pencarian ---------- */
@@ -2675,9 +2706,21 @@ async function adminGet(u) {
   if (db) { const s = await withTimeout(db.collection('admins').doc(u).get({ source: 'server' })); return s.exists ? s.data() : null }
   return store.get('pp_admins', {})[u] || null;
 }
+/* Akun baru SELALU disimpan di project Data LAMA (bukan Data BARU). Saat sedang di Data BARU, dipakai koneksi cadangan ke project LAMA. */
+function lamaDb() {
+  if (PROJ === 'lama') return db;
+  let a = firebase.apps.find(x => x.name === 'lama');
+  if (!a) { a = firebase.initializeApp(FIREBASE_PROJECTS.lama, 'lama'); try { a.firestore().settings({ experimentalAutoDetectLongPolling: true, merge: true }) } catch (e) { } }
+  return a.firestore();
+}
+function switchToLama(m) { // pindah ke Data Lama dengan sesi login akun ini, lalu muat ulang
+  try { localStorage.setItem('pp_session_lama', JSON.stringify({ username: m.username, name: m.name, role: m.role, roles: m.roles })); localStorage.setItem('pp_proj', 'lama') } catch (e) { return false }
+  toast('Akun ada di Data Lama. Memuat ulang...', 3000); setTimeout(() => location.reload(), 600); return true;
+}
 async function adminCreate(rec) {
   if (db) { // tanpa transaction (transaction sering gagal di jaringan yang membatasi koneksi Firestore)
-    const ref = db.collection('admins').doc(rec.username);
+    if (PROJ !== 'lama' && (await withTimeout(db.collection('admins').doc(rec.username).get({ source: 'server' }))).exists) throw new Error('exists'); // jangan kembar dengan akun lama di Data Baru
+    const ref = lamaDb().collection('admins').doc(rec.username);
     if ((await withTimeout(ref.get({ source: 'server' }))).exists) throw new Error('exists');
     await withTimeout(ref.set(rec));
   } else {
@@ -3225,6 +3268,7 @@ function syncMe() { // data akun berubah (mis. role diganti pemilik) -> ikut dip
   applyRole();
 }
 function applyRole() {
+  if (db && me && hasRole('Owner')) setTimeout(() => lazyEnsure('scans', 'hlog', 'downloads'), 3000); // ringkasan & dashboard Owner butuh data ini; akun lain memuatnya saat menunya dibuka
   $$('nav button[data-t]').forEach(b => b.style.display = can(b.dataset.t) ? '' : 'none');
   $$('.ng').forEach(g => g.style.display = g.dataset.p.split(',').some(can) ? '' : 'none');
   $('#lockBtn').style.display = can('ow') ? '' : 'none';
@@ -3271,6 +3315,10 @@ $('#fLogin').onsubmit = async e => {
     // cari akun: username kecil tanpa spasi dulu, lalu variasi lain (data lama yang tersimpan dengan huruf besar / spasi)
     let a = await adminGet(u), key = u;
     if (!a) for (const k of [...new Set([raw.trim(), raw.trim().toLowerCase(), raw.trim().toUpperCase()])]) { if (!k || k === u) continue; const x = await adminGet(k); if (x) { a = x; key = k; break } }
+    if (!a && db && PROJ !== 'lama') { // pendaftar baru tersimpan di Data Lama: cari di sana, bila cocok langsung pindah ke Data Lama
+      let x = null; try { x = (await withTimeout(lamaDb().collection('admins').doc(u).get({ source: 'server' }))).data() || null } catch (e) { }
+      if (x && pwMatch(x, u, p) && switchToLama({ username: x.username || u, name: UN(x.name), role: rolesOf(x)[0], roles: rolesOf(x) })) { $('#lPass').value = ''; return }
+    }
     if (!a) return authMsg('Username tidak ditemukan. Periksa penulisannya (huruf kecil, tanpa spasi).');
     const uu = [...new Set([a.username, key, u])].find(x => x && pwMatch(a, x, p));
     if (!uu) return authMsg('Password salah. Klik ikon 👁 untuk melihat yang Anda ketik.');
@@ -3288,7 +3336,9 @@ $('#fSignup').onsubmit = async e => {
   try {
     const role = defRole();
     await adminCreate({ username: u, name, pass: pwHash(u, p), ts: Date.now(), role, roles: [role] });
-    $('#sPass').value = ''; setMe({ username: u, name, role, roles: [role] });
+    $('#sPass').value = '';
+    if (db && PROJ !== 'lama' && switchToLama({ username: u, name, role, roles: [role] })) return; // akun tersimpan di Data Lama -> masuk ke Data Lama
+    setMe({ username: u, name, role, roles: [role] });
   } catch (err) {
     console.error('signup', err);
     authMsg(err && err.message === 'exists' ? 'Username sudah dipakai, pilih yang lain.' : authErr(err, 'Gagal mendaftar.'));

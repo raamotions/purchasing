@@ -91,6 +91,7 @@ function cfSave(mf, bs, fz) {
 const CF_RST = 'v2'; let cfRstBusy = false, cfRstT = 0;
 async function cfBsResetOnce() {
   if (cfRstBusy || store.get('cf_reset', '') === CF_RST || Date.now() - cfRstT < 60000) return;
+  if (!lazyReady('codfail')) return; // tunggu data scan COD selesai dimuat dulu
   cfRstBusy = true; cfRstT = Date.now();
   try {
     let n = 0;

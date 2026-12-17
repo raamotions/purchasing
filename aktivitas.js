@@ -5,7 +5,8 @@
    - Kartu "Karyawan & Aktivitas" di menu Profil hanya untuk Owner & Developer, diperbarui realtime. */
 (function () {
   'use strict';
-  const IDLE = 2 * 60000, SEND = 60000, BEAT = 2 * 60000, GONE = 4.5 * 60000, KEEP = 7, COL = 'activity', LKEY = 'pp_activity';
+  // dijarangkan agar hemat kuota TULIS Firebase (sebelumnya SEND 1 menit, BEAT 2 menit -> ribuan tulisan per hari)
+  const IDLE = 2 * 60000, SEND = 5 * 60000, BEAT = 4 * 60000, GONE = 9.5 * 60000, KEEP = 7, COL = 'activity', LKEY = 'pp_activity';
   const HOUR = 36e5, DAY = 864e5;
   const hourWIB = t => new Date(t + 7 * HOUR).getUTCHours();
   const hh = h => String(h).padStart(2, '0');
@@ -45,7 +46,8 @@
     if (db) db.collection(COL).doc(u).set(patch, { merge: true }).catch(e => console.warn('aktivitas', e));
     else { const all = store.get(LKEY, {}), cur = all[u] || { u, days: {} }; Object.assign(cur, patch); all[u] = cur; store.set(LKEY, all) }
   }
-  const whereSoon = () => { clearTimeout(whereT); whereT = setTimeout(() => sendWhere(false), 1500) }; // ditunda agar hemat tulis
+  let whereAt = 0;
+  const whereSoon = () => { clearTimeout(whereT); whereT = setTimeout(() => { whereAt = Date.now(); sendWhere(false) }, Math.max(1500, 90000 - (Date.now() - whereAt))) }; // paling sering 1x per 90 detik agar hemat tulis
   new MutationObserver(whereSoon).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
   document.addEventListener('click', e => { if (e.target.closest('.cftab,[data-hgpf],nav button,[data-sjg]')) whereSoon() }, true);
   function hadir(u, on) {
@@ -66,7 +68,7 @@
     if (beatUser && (!me || me.username !== beatUser)) hadir(beatUser, false); // keluar / ganti akun
     if (me && !document.hidden && (beatUser !== me.username || Date.now() - lastBeat >= BEAT)) hadir(me.username, true);
   }
-  addEventListener('pagehide', () => { if (beatUser) hadir(beatUser, false) });
+  // (tidak lagi menulis "offline" saat tab ditutup / pindah: status otomatis hilang sendiri setelah GONE, jadi hemat tulis)
 
   /* ---------- pencatatan ---------- */
   let lastInput = Date.now(), pend = {}, lastSend = 0, openAt = Date.now(), sentOpen = '';
@@ -111,9 +113,14 @@
       all[u] = cur; store.set(LKEY, all);
     }
   }
+  let hiddenAt = 0;
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { if (Object.keys(pend).length) flush(); if (beatUser) hadir(beatUser, false) }
-    else { openAt = lastInput = Date.now(); sentOpen = ''; wherePut = ''; tick() }
+    if (document.hidden) { hiddenAt = Date.now(); if (Object.keys(pend).length && Date.now() - lastSend >= 60000) flush() }
+    else { // pindah tab sebentar tidak dianggap "membuka ulang" (menghindari tulisan berulang)
+      const away = Date.now() - hiddenAt; lastInput = Date.now();
+      if (hiddenAt && away > 10 * 60000) { openAt = Date.now(); sentOpen = ''; wherePut = '' }
+      tick();
+    }
   });
   setInterval(tick, 5000); setTimeout(tick, 1500);
 

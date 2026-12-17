@@ -38,7 +38,10 @@
   let touched = 0, timer = 0, since = 0;
   ['touchstart', 'touchmove', 'wheel', 'pointerdown', 'scroll', 'keydown'].forEach(ev =>
     addEventListener(ev, () => { touched = Date.now(); }, { capture: true, passive: true }));
+  let dirty = false;
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && dirty) { dirty = false; window.refreshSoon() } });
   function tryRefresh() {
+    if (document.hidden) { dirty = true; timer = 0; return } // tab tidak terlihat: tidak perlu menggambar ulang, cukup saat dibuka lagi
     const a = document.activeElement, field = a && a.matches('input, textarea, select');
     const waited = Date.now() - since;
     const busy = Date.now() - touched < 1500 || (field && (a.closest('#ow') || waited < 8000));
