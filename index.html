@@ -17,7 +17,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%F0%9F%9B%8D%EF%B8%8F%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css?v=78">
 <link rel="stylesheet" href="theme.css?v=3">
-<link rel="stylesheet" href="rapi.css?v=7">
+<link rel="stylesheet" href="rapi.css?v=8">
 <script>try{var _t=localStorage.getItem("ui_theme");if(_t)document.documentElement.setAttribute("data-theme",_t);document.documentElement.setAttribute("data-anim",localStorage.getItem("ui_anim")==="0"?"off":"on")}catch(e){}</script>
 </head>
 <body>
@@ -30,9 +30,7 @@
     </div>
     <nav id="nav">
       <div class="ng" id="ngAdmin" data-p="hg"><button type="button" aria-haspopup="true">Admin ▾</button><div class="sub"><button data-t="hg">Hitungan</button></div></div>
-      <button class="on" data-t="pg">Pengajuan</button>
-      <button data-t="in">Input</button>
-      <button data-t="pu">Purchase</button>
+      <div class="ng" id="ngPicker" data-p="pg,in,pu"><button type="button" class="on" aria-haspopup="true">Picker ▾</button><div class="sub"><button data-t="pg">Pengajuan</button><button data-t="in">Input</button><button data-t="pu">Purchase</button></div></div>
       <div class="ng" id="ngPacking" data-p="scn,sc,dj"><button type="button" aria-haspopup="true">Packing ▾</button><div class="sub"><button data-t="scn">Scan</button><button data-t="sc">Data Scanner</button><button data-t="dj">Data Penjualan</button></div></div>
       <div class="ng" id="ngRetur" data-p="rt,bd,br,cf"><button type="button" aria-haspopup="true">Retur ▾</button><div class="sub"><button data-t="rt">Input Retur</button><button data-t="bd">Laporan Retur</button><button data-t="br">Barang Retur</button><button data-t="cf">COD Gagal</button></div></div>
       <div class="ng" id="ngProduk" data-p="pr,gd"><button type="button" aria-haspopup="true">Produk ▾</button><div class="sub"><button data-t="pr">Database Produk</button><button data-t="gd">Barang Gudang</button></div></div>
@@ -591,7 +589,17 @@
     <div class="card">
       <h3>Gudang Sukses</h3>
       <p class="hint">Surat jalan dari menu Pengajuan, dikelompokkan per kode asal barang. Setelah Picker Gudang submit, tombol Print (A4) muncul. Baris abu-abu = barang yang tidak ada di hasil Picker.</p>
+      <div class="sj-flt" id="gsFlt">
+        <label class="sj-f wide">Cari produk<input id="gsQ" type="search" placeholder="Nama produk atau varian" autocomplete="off"></label>
+        <label class="sj-f">Dari (tanggal &amp; jam)<input id="gsFrom" type="datetime-local"></label>
+        <label class="sj-f">Sampai (tanggal &amp; jam)<input id="gsTo" type="datetime-local"></label>
+        <label class="sj-f">Nama admin<select id="gsAdm"><option value="">Semua admin</option></select></label>
+        <label class="sj-f">Tahap<select id="gsTh"><option value="">Semua tahap</option></select></label>
+        <button type="button" class="btn ghost sj-rs" id="gsReset">Reset filter</button>
+      </div>
+      <div class="sj-fi" id="gsFltInfo"></div>
       <div class="cftabs" id="gsTabs"></div>
+      <div class="sj-seg" id="gsSeg"></div>
       <div id="gsBody"></div>
     </div>
   </section>
@@ -603,6 +611,7 @@
       <p class="hint">Cek barang sesuai surat jalan. Klik ✕ untuk menghilangkan barang yang tidak ada dari daftar, lalu klik Submit. Setelah Submit, statusnya menjadi "Menunggu di Print" dan surat jalan masuk ke menu Gudang Sukses.</p>
       <div class="msg" id="pkMsg"></div>
       <div class="cftabs" id="pkTabs"></div>
+      <div class="sj-seg" id="pkSeg"></div>
       <div id="pkBody"></div>
     </div>
   </section>
@@ -985,13 +994,13 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="script.js?v=114"></script>
 <script src="cod.js?v=39"></script>
-<script src="gudangsukses.js?v=2"></script>
+<script src="gudangsukses.js?v=3"></script>
 <script src="penjualan.js?v=4"></script>
 <script src="hitungan.js?v=11"></script>
 <script src="history.js?v=1"></script>
 <script src="insight.js?v=2"></script>
 <script src="profil.js?v=2"></script>
-<script src="aktivitas.js?v=7"></script>
+<script src="aktivitas.js?v=8"></script>
 <script src="pwa.js?v=1"></script>
 <script src="theme.js?v=2"></script>
 <script src="stabil.js?v=4"></script>

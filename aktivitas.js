@@ -47,7 +47,7 @@
   }
   const whereSoon = () => { clearTimeout(whereT); whereT = setTimeout(() => sendWhere(false), 1500) }; // ditunda agar hemat tulis
   new MutationObserver(whereSoon).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
-  document.addEventListener('click', e => { if (e.target.closest('.cftab,[data-hgpf],nav button')) whereSoon() }, true);
+  document.addEventListener('click', e => { if (e.target.closest('.cftab,[data-hgpf],nav button,[data-sjg]')) whereSoon() }, true);
   function hadir(u, on) {
     const now = Date.now(); beatUser = on ? u : ''; lastBeat = on ? now : 0;
     const patch = { u, seen: now };

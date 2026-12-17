@@ -1,15 +1,19 @@
 /* Gudang Sukses & Picker Gudang
    - Pengajuan karyawan otomatis menjadi Surat Jalan per (tanggal, nama admin, kode asal, tahap), masuk ke folder Kode A / Kode B / Kode AG / Aling / Kode BG
    - Picker Gudang: hapus barang yang tidak ada (tombol X + konfirmasi), lalu Submit -> status "Menunggu di Print"
+   - Tiap menu dipisah tab Hari Ini / Tanggal Lain; Gudang Sukses punya filter (produk, tanggal+jam, admin, tahap)
+   - Print A4: tiap 10 barang = 1 lembar lengkap dengan cop & tanda tangan, nomor urut barang berlanjut
    - Gudang Sukses: semua barang tampil, yang tidak ada di hasil Picker berwarna abu-abu, tombol Print (A4) muncul setelah Picker submit
    - Data surat jalan yang sudah disubmit disimpan di koleksi Firestore "sjs" (mode lokal: localStorage "pp_sjs") */
 (function () {
   const ORDER = ['Kode A', 'Kode B', 'Kode AG', 'Aling', 'Kode BG'];
   const LK = 'pp_sjs', DK = 'pp_pkdraft', SEP = '\t';
   let sjs = [], started = false, docs = [], draft = store.get(DK, {}), openD = {};
-  const tab = { gs: ORDER[0], pk: ORDER[0] };
+  const tab = { gs: ORDER[0], pk: ORDER[0] }, seg = { gs: 'today', pk: 'today' }; // seg: Hari Ini / Tanggal Lain
+  const flt = { q: '', from: '', to: '', adm: '', th: '' }; // filter khusus Gudang Sukses
+  const fltOn = () => Object.values(flt).some(Boolean);
   const p3 = n => String(n).padStart(3, '0');
-  const coll = new Intl.Collator('id');
+  const coll = new Intl.Collator('id', { numeric: true });
   const sjNo = d => 'SJ-' + d.day.slice(8, 10) + d.day.slice(5, 7) + d.day.slice(0, 4) + '-' + d.tahap + '-' + p3(d.no);
   const dKey = d => d.gk + '#' + d.rev;
   const hash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0; return h.toString(36) };
@@ -80,7 +84,7 @@
       else foot = `<div class="sj-ft"><span class="sj-info">Disubmit ${esc(fmt(d.subAt))} ${hm(d.subAt)}${d.subBy ? ' oleh ' + esc(d.subBy) : ''}. Cetak di menu Gudang Sukses.</span></div>`;
     } else {
       body = `<thead><tr><th>No.</th><th>Produk</th><th>Varian</th><th>Ada/Diminta</th></tr></thead><tbody>` +
-        rows.map((r, i) => `<tr${!d.pending && !kept.has(r.id) ? ' class="sj-gray"' : ''}><td>${i + 1}</td><td>${esc(r.prod)}</td><td>${varCell(r)}</td><td>${NF(r.ada)}/${NF(r.min)}</td></tr>`).join('') + '</tbody>';
+        rows.map((r, i) => `<tr class="${!d.pending && !kept.has(r.id) ? 'sj-gray' : ''}${flt.q && ((r.prod || '') + ' ' + (r.vn || '')).toLowerCase().includes(flt.q.toLowerCase()) ? ' sj-hit' : ''}"><td>${i + 1}</td><td>${esc(r.prod)}</td><td>${varCell(r)}</td><td>${NF(r.ada)}/${NF(r.min)}</td></tr>`).join('') + '</tbody>';
       foot = d.pending ? '<div class="sj-ft"><span class="sj-info">Menunggu hasil submit dari Picker Gudang. Tombol Print muncul setelah Picker submit.</span></div>'
         : `<div class="sj-ft"><span class="sj-info">${d.pr ? 'Dicetak ' + d.pr + '×, terakhir ' + esc(fmt(d.prAt)) + ' ' + hm(d.prAt) + '. ' : ''}Baris abu-abu = tidak ada di hasil Picker.</span><button type="button" class="btn" data-sjpr="${esc(d.dk)}">🖨 ${d.pr ? 'Print Ulang' : 'Print'} (A4)</button></div>`;
     }
@@ -89,28 +93,55 @@
       <div class="sj-doc">${head(d)}<div class="tw"><table>${body}</table></div>${foot}</div></details>`;
   }
 
+  function passes(d) {
+    if (flt.adm && d.adm !== flt.adm) return false;
+    if (flt.th && String(d.tahap) !== flt.th) return false;
+    if (flt.from && d.ts < new Date(flt.from).getTime()) return false;
+    if (flt.to && d.ts > new Date(flt.to).getTime() + 59999) return false; // input hanya sampai menit
+    if (flt.q) { const q = flt.q.toLowerCase(); if (!rowsOf(d).some(r => ((r.prod || '') + ' ' + (r.vn || '')).toLowerCase().includes(q))) return false }
+    return true;
+  }
+  function fillSel(id, vals, label, key) {
+    const el = $('#' + id); if (!el) return; const k = vals.join('\u0001');
+    if (el.dataset.k !== k) { const cur = flt[key]; el.innerHTML = `<option value="">${label}</option>` + vals.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join(''); el.dataset.k = k; el.value = vals.includes(cur) ? cur : '' }
+    flt[key] = el.value;
+  }
   function render(page) {
     const sec = $('#' + page); if (!sec) return;
     start(); build();
-    const list = docs;
+    const isGs = page === 'gs'; let list = docs;
+    if (isGs) {
+      fillSel('gsAdm', [...new Set(docs.map(d => d.adm).filter(Boolean))].sort((x, y) => coll.compare(x, y)), 'Semua admin', 'adm');
+      fillSel('gsTh', [...new Set(docs.map(d => String(d.tahap)))].sort((x, y) => x - y), 'Semua tahap', 'th');
+      list = docs.filter(passes);
+      const inf = $('#gsFltInfo'); if (inf) inf.textContent = fltOn() ? `Filter aktif: ${list.length} surat jalan cocok (semua folder & tanggal).` : '';
+    }
     $('#' + page + 'Tabs').innerHTML = ORDER.map(s => {
-      const n = list.filter(d => d.src === s && (page === 'pk' ? d.pending : true)).length;
+      const n = list.filter(d => d.src === s && (isGs || d.pending)).length;
       return `<button type="button" class="cftab${tab[page] === s ? ' on' : ''}" data-sjt="${esc(s)}">${esc(s)}<span>${n}</span></button>`;
     }).join('');
-    const mine = list.filter(d => d.src === tab[page]).sort((a, b) => b.day.localeCompare(a.day) || b.tahap - a.tahap || a.no - b.no);
-    const today = dayWIB(Date.now()), days = []; mine.forEach(d => { if (!days.includes(d.day)) days.push(d.day) });
+    const today = dayWIB(Date.now()), mine = list.filter(d => d.src === tab[page]);
+    const tdy = mine.filter(d => d.day === today).sort((a, b) => a.tahap - b.tahap || a.no - b.no);
+    const oth = mine.filter(d => d.day !== today).sort((a, b) => b.day.localeCompare(a.day) || b.tahap - a.tahap || a.no - b.no);
+    $('#' + page + 'Seg').innerHTML = [['today', 'Hari Ini', tdy.length], ['other', 'Tanggal Lain', oth.length]]
+      .map(([k, t, n]) => `<button type="button" class="sj-sg${seg[page] === k ? ' on' : ''}" data-sjg="${k}">${t}<span>${n}</span></button>`).join('');
     let html = '';
-    if (!mine.length) html = `<div class="empty">Belum ada surat jalan di folder ${esc(tab[page])}. Surat jalan muncul otomatis dari menu Pengajuan.</div>`;
-    days.forEach(day => {
-      const ds = mine.filter(d => d.day === day), inner = ds.map(d => docHtml(d, page)).join('');
-      if (day === today) html += `<div class="dayh">Hari ini <span class="tag">${ds.length} surat jalan</span></div>${inner}`;
-      else { const k = page + 'day' + day, op = k in openD ? openD[k] : false; html += `<details class="yr" data-sk="${k}"${op ? ' open' : ''}><summary>${esc(fmt(day + 'T00:00:00'))} <span class="tag">${ds.length} surat jalan</span></summary>${inner}</details>` }
-    });
+    if (seg[page] === 'today') {
+      if (!tdy.length) html = `<div class="empty">${isGs && fltOn() ? 'Tidak ada surat jalan hari ini yang cocok dengan filter' : 'Belum ada pengajuan hari ini'} di folder ${esc(tab[page])}.${oth.length ? ` Ada ${oth.length} surat jalan di tab <b>Tanggal Lain</b>.` : ''}</div>`;
+      else html = `<div class="dayh">Hari ini · ${esc(fmt(Date.now()))} <span class="tag">${tdy.length} surat jalan</span></div>` + tdy.map(d => docHtml(d, page)).join('');
+    } else if (!oth.length) html = `<div class="empty">${isGs && fltOn() ? 'Tidak ada surat jalan tanggal lain yang cocok dengan filter' : 'Belum ada surat jalan tanggal lain'} di folder ${esc(tab[page])}.${tdy.length ? ` Ada ${tdy.length} surat jalan di tab <b>Hari Ini</b>.` : ''}</div>`;
+    else {
+      const days = []; oth.forEach(d => { if (!days.includes(d.day)) days.push(d.day) });
+      days.forEach(day => {
+        const ds = oth.filter(d => d.day === day), k = page + 'day' + day, op = k in openD ? openD[k] : (isGs && fltOn());
+        html += `<details class="yr" data-sk="${k}"${op ? ' open' : ''}><summary>${esc(fmt(day + 'T00:00:00'))} <span class="tag">${ds.length} surat jalan</span></summary>${ds.map(d => docHtml(d, page)).join('')}</details>`;
+      });
+    }
     $('#' + page + 'Body').innerHTML = html;
   }
   window.renderGs = () => render('gs');
   window.renderPk = () => render('pk');
-  window.gsTabOf = t => tab[t]; // dipakai pelacak posisi karyawan (Profil)
+  window.gsTabOf = t => tab[t] + ' · ' + (seg[t] === 'today' ? 'Hari Ini' : 'Tanggal Lain'); // dipakai pelacak posisi karyawan (Profil)
 
   /* ---------- aksi ---------- */
   const find = dk => docs.find(d => d.dk === dk);
@@ -126,14 +157,29 @@
     msg('#pkMsg', sjNo(d) + ' berhasil disubmit. Status: Menunggu di Print (cetak di menu Gudang Sukses).', true);
     render('pk');
   }
+  const PER = 10; // jumlah barang per lembar surat jalan
   function printDoc(d) {
     const rows = rowsOf(d), kept = new Set(d.keep || []), now = Date.now(), box = '<i class="bx"></i>'.repeat(5);
-    const tr = rows.map((r, i) => `<tr${kept.has(r.id) ? '' : ' class="g"'}><td class="c">${i + 1}</td><td>${esc(r.prod)}</td><td>${esc(r.vn || '-')}</td><td class="c ad">${box}<span class="sl">/</span><b>${NF(r.min)}</b></td></tr>`).join('');
+    const pages = []; for (let i = 0; i < rows.length; i += PER) pages.push(rows.slice(i, i + PER));
+    const info = `<dl class="info"><div><dt>No. Surat Jalan</dt><dd>: ${esc(sjNo(d))}</dd></div><div><dt>Nama Admin</dt><dd>: ${esc(d.adm || '-')}</dd></div><div><dt>Kode Barang</dt><dd>: ${esc(d.src)}</dd></div></dl>`;
+    const sheet = (list, pi) => {
+      const tr = list.map((r, i) => `<tr${kept.has(r.id) ? '' : ' class="g"'}><td class="c">${pi * PER + i + 1}</td><td>${esc(r.prod)}</td><td>${esc(r.vn || '-')}</td><td class="c ad">${box}<span class="sl">/</span><b>${NF(r.min)}</b></td></tr>`).join('');
+      return `<section class="pg"><div class="kop"><h1>Surat Jalan Pengajuan Barang Online</h1>${pages.length > 1 ? `<div class="hal">Lembar ${pi + 1} dari ${pages.length}</div>` : ''}</div>
+        ${info}<div class="th">Tahap ${d.tahap}</div>
+        <table><thead><tr><th class="c" style="width:12mm">No.</th><th>Produk</th><th style="width:34mm">Varian</th><th class="c" style="width:62mm">Ada / Diminta</th></tr></thead><tbody>${tr}</tbody></table>
+        <div class="note">Baris abu-abu = tidak ada di hasil Picker.</div>
+        <div class="ttd"><p>Tertanda,</p>
+          <div class="sg"><div><div class="role">Admin Online</div><div class="sp"></div><div class="ln"></div><div class="cap">Nama &amp; Tanda Tangan</div></div>
+          <div><div class="role">Picker Gudang</div><div class="sp"></div><div class="ln"></div><div class="cap">Nama &amp; Tanda Tangan</div></div></div>
+          <div class="ft">Dicetak ${esc(fmt(now))} ${hm(now)}</div></div></section>`;
+    };
     const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(sjNo(d))}</title><style>
       @page{size:A4;margin:16mm 15mm}*{box-sizing:border-box}
       body{font-family:"Times New Roman",Times,serif;color:#000;font-size:12pt;margin:0;line-height:1.35}
+      .pg{height:262mm;display:flex;flex-direction:column;break-after:page;page-break-after:always;overflow:hidden}
+      .pg:last-child{break-after:auto;page-break-after:auto}
       .kop{text-align:center;padding-bottom:8px;margin-bottom:14px;border-bottom:3px double #000}
-      h1{font-size:15pt;margin:0;letter-spacing:.6px;text-transform:uppercase}
+      h1{font-size:15pt;margin:0;letter-spacing:.6px;text-transform:uppercase}.hal{font-size:10pt;margin-top:3px;color:#333}
       .info{margin:0 0 10px}.info div{display:flex;margin:2px 0}.info dt{width:135px;font-weight:700}.info dd{margin:0}
       .th{font-size:12.5pt;font-weight:700;margin:12px 0 6px}
       table{width:100%;border-collapse:collapse}th,td{border:1px solid #000;padding:6px 8px;font-size:11pt;text-align:left;vertical-align:middle}
@@ -142,20 +188,11 @@
       td.ad{white-space:nowrap}.bx{display:inline-block;width:5.2mm;height:5.2mm;border:1px solid #000;margin-right:1.4mm;vertical-align:middle;background:#fff}
       .ad .sl{margin:0 2.2mm 0 .6mm;vertical-align:middle}.ad b{display:inline-block;min-width:9mm;text-align:left;vertical-align:middle;font-weight:700}
       .note{margin-top:8px;font-size:9.5pt;color:#555}
-      .ttd{margin-top:26px;page-break-inside:avoid}.ttd p{margin:0 0 6px}
+      .ttd{margin-top:auto;padding-top:14px}.ttd p{margin:0 0 6px}
       .sg{display:flex;justify-content:space-between;gap:20mm}.sg>div{flex:1;text-align:center}
       .sg .role{font-weight:700}.sg .sp{height:24mm}
       .sg .ln{border-top:1px solid #000;margin:0 6mm}.sg .cap{font-size:9.5pt;color:#444;margin-top:3px}
-      .ft{margin-top:18px;font-size:9pt;color:#666;text-align:right}</style></head><body>
-      <div class="kop"><h1>Surat Jalan Pengajuan Barang Online</h1></div>
-      <dl class="info"><div><dt>No. Surat Jalan</dt><dd>: ${esc(sjNo(d))}</dd></div><div><dt>Nama Admin</dt><dd>: ${esc(d.adm || '-')}</dd></div><div><dt>Kode Barang</dt><dd>: ${esc(d.src)}</dd></div></dl>
-      <div class="th">Tahap ${d.tahap}</div>
-      <table><thead><tr><th class="c" style="width:12mm">No.</th><th>Produk</th><th style="width:34mm">Varian</th><th class="c" style="width:62mm">Ada / Diminta</th></tr></thead><tbody>${tr}</tbody></table>
-      <div class="note">Baris abu-abu = tidak ada di hasil Picker.</div>
-      <div class="ttd"><p>Tertanda,</p>
-        <div class="sg"><div><div class="role">Admin Online</div><div class="sp"></div><div class="ln"></div><div class="cap">Nama &amp; Tanda Tangan</div></div>
-        <div><div class="role">Picker Gudang</div><div class="sp"></div><div class="ln"></div><div class="cap">Nama &amp; Tanda Tangan</div></div></div></div>
-      <div class="ft">Dicetak ${esc(fmt(now))} ${hm(now)}</div></body></html>`;
+      .ft{margin-top:12px;font-size:9pt;color:#666;text-align:right}</style></head><body>${pages.map((l, i) => sheet(l, i)).join('')}</body></html>`;
     const f = document.createElement('iframe'); f.setAttribute('aria-hidden', 'true'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
     document.body.appendChild(f); const w = f.contentWindow; w.document.open(); w.document.write(html); w.document.close();
     setTimeout(() => { try { w.focus(); w.print() } catch (e) { alert('Browser tidak bisa mencetak dari halaman ini.') } setTimeout(() => f.remove(), 3000) }, 350);
@@ -168,6 +205,7 @@
     sec.addEventListener('toggle', e => { const k = e.target.dataset && e.target.dataset.sk; if (k) openD[k] = e.target.open }, true);
     sec.addEventListener('click', e => {
       const t = e.target.closest('[data-sjt]'); if (t) { tab[page] = t.dataset.sjt; render(page); return }
+      const sg = e.target.closest('[data-sjg]'); if (sg) { seg[page] = sg.dataset.sjg; render(page); return }
       const x = e.target.closest('[data-sjx]');
       if (x) { const dk = x.dataset.sjx, id = x.dataset.id; askYN('Yakin menghilangkan barang ini dari daftar?', () => { (draft[dk] = draft[dk] || []).includes(id) || draft[dk].push(id); store.set(DK, draft); render('pk') }); return }
       const rs = e.target.closest('[data-sjrs]'); if (rs) { delete draft[rs.dataset.sjrs]; store.set(DK, draft); render('pk'); return }
@@ -175,5 +213,13 @@
       const pr = e.target.closest('[data-sjpr]'); if (pr) { const d = find(pr.dataset.sjpr); if (d && !d.pending) printDoc(d) }
     });
   });
+  // filter Gudang Sukses
+  const on = (id, ev, fn) => { const el = $('#' + id); if (el) el.addEventListener(ev, fn) };
+  let qT; on('gsQ', 'input', e => { clearTimeout(qT); qT = setTimeout(() => { flt.q = e.target.value.trim(); render('gs') }, 150) });
+  on('gsFrom', 'change', e => { flt.from = e.target.value; render('gs') });
+  on('gsTo', 'change', e => { flt.to = e.target.value; render('gs') });
+  on('gsAdm', 'change', e => { flt.adm = e.target.value; render('gs') });
+  on('gsTh', 'change', e => { flt.th = e.target.value; render('gs') });
+  on('gsReset', 'click', () => { Object.keys(flt).forEach(k => flt[k] = ''); ['gsQ', 'gsFrom', 'gsTo', 'gsAdm', 'gsTh'].forEach(id => { const el = $('#' + id); if (el) el.value = '' }); render('gs') });
   start();
 })();
