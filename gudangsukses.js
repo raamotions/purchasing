@@ -52,7 +52,10 @@
     : s.keep ? [{ u: s.subBy || '?', name: s.subBy || '-', keep: s.keep, at: s.subAt }] : [];
 
   /* ---------- susun daftar surat jalan dari pengajuan + hasil submit Picker ---------- */
+  let rmap = new Map();
+  const gOf = r => [dayWIB(r.ts), r.adm || '', r.src, Number(r.tahap) || 1].join(SEP);
   function build() {
+    rmap = new Map(reqs.map(r => [r.id, r])); // data Pengajuan terbaru
     const byG = {};
     reqs.forEach(r => {
       if (!ORDER.includes(r.src)) return;
@@ -73,6 +76,7 @@
       const d = { gk, rev, day, adm, src, tahap: +th, pending: true, subList: [], keepAll: new Set(), mine: null, ts: Math.min.apply(null, rest.map(r => r.ts)), ids: rest.map(r => r.id) };
       d.dk = dKey(d); out.push(d);
     });
+    for (let i = out.length - 1; i >= 0; i--) if (!out[i].pending && !rowsOf(out[i]).length) out.splice(i, 1); // semua barangnya sudah dihapus di Pengajuan -> surat jalan ikut hilang
     // nomor urut (001, 002, ...) per tanggal + tahap; yang sudah disubmit nomornya tetap, yang belum mengisi nomor kosong terkecil
     const g = {}; out.forEach(d => (g[d.day + SEP + d.tahap] = g[d.day + SEP + d.tahap] || []).push(d));
     Object.values(g).forEach(l => {
@@ -83,10 +87,9 @@
   }
   // baris barang suatu surat jalan (Ada/Diminta selalu diambil terbaru dari data pengajuan)
   function rowsOf(d) {
-    const live = id => reqs.find(r => r.id === id);
-    let rows;
-    if (d.items) rows = d.items.map(it => { const r = live(it.id); return { id: it.id, prod: it.prod, vn: it.vn, vc: it.vc, min: r ? r.min : it.min, ada: r ? (r.ada || 0) : 0 } });
-    else rows = d.ids.map(id => live(id)).filter(Boolean).map(r => ({ id: r.id, prod: r.prod, vn: r.vn, vc: r.vc, min: r.min, ada: r.ada || 0 }));
+    // selalu mengikuti menu Pengajuan: barang yang dihapus di Pengajuan ikut hilang; nama produk, varian, jumlah, Ada, dan pindah admin/kode/tahap ikut berubah
+    const ids = d.items ? d.items.map(it => it.id) : (d.ids || []);
+    const rows = ids.map(id => rmap.get(id)).filter(r => r && gOf(r) === d.gk).map(r => ({ id: r.id, prod: r.prod, vn: r.vn, vc: r.vc, min: r.min, ada: r.ada || 0 }));
     return rows.sort((a, b) => coll.compare(a.prod || '', b.prod || '') || coll.compare(a.vn || '', b.vn || ''));
   }
   const snap = r => ({ id: r.id, prod: r.prod, vn: r.vn, vc: r.vc, min: r.min });
