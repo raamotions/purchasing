@@ -125,7 +125,10 @@
 .sj th:first-child,.sj td:first-child{width:46px;text-align:center}
 .sj-sw{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;vertical-align:-1px;border:1px solid rgba(0,0,0,.2)}
 .sj-none{color:var(--mute)}
-.sj-gray td{background:rgba(120,130,145,.18);color:var(--mute)}
+.sj-gray td{background:rgba(120,130,145,.28);color:var(--mute)}
+.sj-gray td:nth-child(2) b,.sj-gray td:nth-child(2){font-style:italic}
+.sj-rmby{display:block;font-size:11px;color:var(--bad,#c0392b);font-style:normal;margin-top:2px}
+.sj-pk{font-size:12px;opacity:.85}
 .sj-x{width:52px;text-align:center}
 .sj-xb{width:30px;height:30px;border-radius:8px;border:1px solid #f0b9b9;background:#fde8e8;color:var(--bad);font-weight:800;cursor:pointer;line-height:1;padding:0}
 .sj-ft{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-top:12px}
