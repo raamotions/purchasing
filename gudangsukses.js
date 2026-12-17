@@ -1,14 +1,16 @@
 /* Gudang Sukses & Picker Gudang
    - Pengajuan karyawan otomatis menjadi Surat Jalan per (tanggal, nama admin, kode asal, tahap), masuk ke folder Kode A / Kode B / Kode AG / Aling / Kode BG
-   - Picker Gudang: hapus barang yang tidak ada (tombol X + konfirmasi), lalu Submit -> status "Menunggu di Print"
+   - Picker Gudang: tiap akun punya daftar sendiri. Tombol X menandai barang tidak ada (baris abu-abu, X berubah ✓ untuk mengembalikan). Submit -> "Menunggu di Print"
+   - Satu surat jalan bisa disubmit beberapa akun Picker; Gudang Sukses menggabungkan hasilnya dan mencatat siapa yang submit (ikon ? bila >1 Picker pada barang yang sama)
    - Tiap menu dipisah tab Hari Ini / Tanggal Lain; Gudang Sukses punya filter (produk, tanggal+jam, admin, tahap)
-   - Print A4: tiap 10 barang = 1 lembar lengkap dengan cop & tanda tangan, nomor urut barang berlanjut
-   - Gudang Sukses: semua barang tampil, yang tidak ada di hasil Picker berwarna abu-abu, tombol Print (A4) muncul setelah Picker submit
-   - Data surat jalan yang sudah disubmit disimpan di koleksi Firestore "sjs" (mode lokal: localStorage "pp_sjs") */
+   - Print A4: tiap 10 barang = 1 lembar lengkap dengan cop & tanda tangan; baris abu-abu, nama Picker, dan ikon ? tidak ikut tercetak
+   - Owner & Developer bisa menghapus satu atau semua surat jalan (data pengajuan tidak ikut terhapus)
+   - Data disimpan di koleksi Firestore "sjs" (mode lokal: localStorage "pp_sjs") */
 (function () {
   const ORDER = ['Kode A', 'Kode B', 'Kode AG', 'Aling', 'Kode BG'];
-  const LK = 'pp_sjs', DK = 'pp_pkdraft', SEP = '\t';
-  let sjs = [], started = false, docs = [], draft = store.get(DK, {}), openD = {};
+  const LK = 'pp_sjs', DK = 'pp_pkdraft2', SEP = '\t';
+  let sjs = [], started = false, docs = [], draft = store.get(DK, {}), openD = {}, openQ = {};
+  const view = { gs: [], pk: [] }; // surat jalan yang sedang tampil (untuk "Hapus semua")
   const tab = { gs: ORDER[0], pk: ORDER[0] }, seg = { gs: 'today', pk: 'today' }; // seg: Hari Ini / Tanggal Lain
   const flt = { q: '', from: '', to: '', adm: '', th: '' }; // filter khusus Gudang Sukses
   const fltOn = () => Object.values(flt).some(Boolean);
@@ -17,6 +19,12 @@
   const sjNo = d => 'SJ-' + d.day.slice(8, 10) + d.day.slice(5, 7) + d.day.slice(0, 4) + '-' + d.tahap + '-' + p3(d.no);
   const dKey = d => d.gk + '#' + d.rev;
   const hash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0; return h.toString(36) };
+  const uname = () => me ? me.username : '_';
+  const isBoss = () => !!me && hasRole('Owner'); // Owner & Developer
+  // daftar barang yang dihilangkan: terpisah per akun (akun B tidak terpengaruh X milik akun A)
+  const myDraft = dk => (draft[uname()] || {})[dk] || [];
+  const setDraft = (dk, arr) => { const u = uname(); draft[u] = draft[u] || {}; if (arr.length) draft[u][dk] = arr; else delete draft[u][dk]; store.set(DK, draft) };
+  const docId = d => d.id || 'sj_' + d.day + '_' + d.tahap + '_' + hash(d.gk + '#' + d.rev); // ID tetap: tidak membuat surat jalan dobel
 
   function start() {
     if (started) return; started = true;
@@ -24,10 +32,22 @@
     db.collection('sjs').onSnapshot(s => { sjs = s.docs.map(d => d.data()); if (window.refreshSoon) refreshSoon() },
       e => console.warn('sjs', e.code || e.message));
   }
-  function save(d) {
-    const i = sjs.findIndex(x => x.id === d.id); if (i < 0) sjs.push(d); else sjs[i] = d;
-    return db ? commit([['sjs', 'set', d]]) : store.set(LK, sjs);
+  // tulis sebagian field (merge) ke satu atau beberapa surat jalan; subs (hasil tiap Picker) digabung, tidak saling menimpa
+  function patch(list) {
+    list.forEach(p => {
+      const i = sjs.findIndex(x => x.id === p.id), cur = i < 0 ? null : sjs[i];
+      const m = Object.assign({}, cur || {}, p); if (p.subs) m.subs = Object.assign({}, cur && cur.subs, p.subs);
+      if (i < 0) sjs.push(m); else sjs[i] = m;
+    });
+    if (!db) { store.set(LK, sjs); return Promise.resolve() }
+    const jobs = []; for (let i = 0; i < list.length; i += 400) {
+      const b = db.batch(); list.slice(i, i + 400).forEach(p => b.set(db.collection('sjs').doc(p.id), p, { merge: true })); jobs.push(b.commit());
+    }
+    return Promise.all(jobs);
   }
+  // hasil submit tiap Picker (data lama yang hanya punya "keep" tetap terbaca)
+  const subsOf = s => s.subs ? Object.keys(s.subs).map(u => Object.assign({ u }, s.subs[u])).sort((a, b) => a.at - b.at)
+    : s.keep ? [{ u: s.subBy || '?', name: s.subBy || '-', keep: s.keep, at: s.subAt }] : [];
 
   /* ---------- susun daftar surat jalan dari pengajuan + hasil submit Picker ---------- */
   function build() {
@@ -37,14 +57,18 @@
       const k = [dayWIB(r.ts), r.adm || '', r.src, Number(r.tahap) || 1].join(SEP);
       (byG[k] = byG[k] || []).push(r);
     });
-    const sub = {}; sjs.forEach(s => (sub[s.gk] = sub[s.gk] || []).push(s));
-    const out = [];
-    sjs.forEach(s => out.push(Object.assign({}, s, { pending: false, dk: dKey(s) })));
+    const sub = {}; sjs.forEach(s => (sub[s.gk] = sub[s.gk] || []).push(s)); // termasuk yang sudah dihapus (agar barangnya tidak muncul lagi)
+    const out = [], me_ = uname();
+    sjs.forEach(s => {
+      if (s.deleted) return;
+      const sl = subsOf(s), ks = new Set(); sl.forEach(x => (x.keep || []).forEach(i => ks.add(i)));
+      out.push(Object.assign({}, s, { subList: sl, keepAll: ks, mine: sl.find(x => x.u === me_) || null, pending: !sl.length, dk: dKey(s) }));
+    });
     Object.keys(byG).forEach(gk => {
       const used = new Set(); (sub[gk] || []).forEach(s => (s.ids || []).forEach(i => used.add(i)));
       const rest = byG[gk].filter(r => !used.has(r.id)); if (!rest.length) return;
       const [day, adm, src, th] = gk.split(SEP), rev = (sub[gk] || []).length + 1;
-      const d = { gk, rev, day, adm, src, tahap: +th, pending: true, ts: Math.min.apply(null, rest.map(r => r.ts)), ids: rest.map(r => r.id) };
+      const d = { gk, rev, day, adm, src, tahap: +th, pending: true, subList: [], keepAll: new Set(), mine: null, ts: Math.min.apply(null, rest.map(r => r.ts)), ids: rest.map(r => r.id) };
       d.dk = dKey(d); out.push(d);
     });
     // nomor urut (001, 002, ...) per tanggal + tahap; yang sudah disubmit nomornya tetap, yang belum mengisi nomor kosong terkecil
@@ -59,38 +83,50 @@
   function rowsOf(d) {
     const live = id => reqs.find(r => r.id === id);
     let rows;
-    if (d.pending) rows = d.ids.map(id => live(id)).filter(Boolean).map(r => ({ id: r.id, prod: r.prod, vn: r.vn, vc: r.vc, min: r.min, ada: r.ada || 0 }));
-    else rows = (d.items || []).map(it => { const r = live(it.id); return { id: it.id, prod: it.prod, vn: it.vn, vc: it.vc, min: r ? r.min : it.min, ada: r ? (r.ada || 0) : 0 } });
+    if (d.items) rows = d.items.map(it => { const r = live(it.id); return { id: it.id, prod: it.prod, vn: it.vn, vc: it.vc, min: r ? r.min : it.min, ada: r ? (r.ada || 0) : 0 } });
+    else rows = d.ids.map(id => live(id)).filter(Boolean).map(r => ({ id: r.id, prod: r.prod, vn: r.vn, vc: r.vc, min: r.min, ada: r.ada || 0 }));
     return rows.sort((a, b) => coll.compare(a.prod || '', b.prod || '') || coll.compare(a.vn || '', b.vn || ''));
   }
-  const stText = (d, page) => d.pending ? (page === 'pk' ? 'Belum disubmit' : 'Menunggu Picker') : d.pr ? 'Sudah di Print' : 'Menunggu di Print';
-  const stCls = d => d.pending ? '' : d.pr ? ' ok' : ' wait';
+  const snap = r => ({ id: r.id, prod: r.prod, vn: r.vn, vc: r.vc, min: r.min });
+  const stText = (d, page) => page === 'pk' ? (d.mine ? (d.pr ? 'Sudah di Print' : 'Menunggu di Print') : 'Belum disubmit') : d.pending ? 'Menunggu Picker' : d.pr ? 'Sudah di Print' : 'Menunggu di Print';
+  const stCls = (d, page) => page === 'pk' ? (d.mine ? (d.pr ? ' ok' : ' wait') : '') : d.pending ? '' : d.pr ? ' ok' : ' wait';
+  const pname = x => x.name || x.u;
 
   /* ---------- tampilan ---------- */
   const varCell = r => r.vn ? `<span class="sj-sw" style="background:${esc(r.vc || '#9aa3b2')}"></span>${esc(r.vn)}` : '<span class="sj-none">-</span>';
-  const head = d => `<div class="sj-hd"><div class="sj-t">SURAT JALAN PENGAJUAN BARANG ONLINE</div>
-      <dl><div><dt>No. Surat Jalan</dt><dd>: ${esc(sjNo(d))}</dd></div><div><dt>Nama Admin</dt><dd>: ${esc(d.adm || '-')}</dd></div><div><dt>Kode Barang</dt><dd>: ${esc(d.src)}</dd></div></dl>
+  const head = (d, page) => `<div class="sj-hd"><div class="sj-t">SURAT JALAN PENGAJUAN BARANG ONLINE</div>
+      <dl><div><dt>No. Surat Jalan</dt><dd>: ${esc(sjNo(d))}</dd></div><div><dt>Nama Admin</dt><dd>: ${esc(d.adm || '-')}</dd></div><div><dt>Kode Barang</dt><dd>: ${esc(d.src)}</dd></div>${page === 'gs' && d.subList.length ? `<div><dt>Picker</dt><dd>: ${esc(d.subList.map(pname).join(', '))}</dd></div>` : ''}</dl>
       <div class="sj-th">Tahap ${d.tahap}</div></div>`;
+  const delBtn = d => isBoss() ? `<button type="button" class="btn ghost sj-del" data-sjd="${esc(d.dk)}">🗑 Hapus surat jalan</button>` : '';
 
   function docHtml(d, page) {
-    const rows = rowsOf(d), kept = new Set(d.pending ? [] : d.keep || []), rm = new Set(d.pending ? draft[d.dk] || [] : []);
+    const rows = rowsOf(d);
     let body, foot = '';
     if (page === 'pk') {
-      const show = d.pending ? rows.filter(r => !rm.has(r.id)) : rows.filter(r => kept.has(r.id));
-      body = `<thead><tr><th>No.</th><th>Produk</th><th>Varian</th><th>Ada/Diminta</th>${d.pending ? '<th class="sj-x"></th>' : ''}</tr></thead><tbody>` +
-        (show.length ? show.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.prod)}</td><td>${varCell(r)}</td><td><span class="sj-blank"></span> / ${NF(r.min)}</td>${d.pending ? `<td class="sj-x"><button type="button" class="sj-xb" data-sjx="${esc(d.dk)}" data-id="${esc(r.id)}" title="Hilangkan dari daftar" aria-label="Hilangkan dari daftar">✕</button></td>` : ''}</tr>`).join('')
-          : `<tr><td colspan="5" class="sj-none" style="text-align:center">Semua barang sudah dihilangkan dari daftar.</td></tr>`) + '</tbody>';
-      if (d.pending) foot = `<div class="sj-ft">${rm.size ? `<button type="button" class="lnk" data-sjrs="${esc(d.dk)}">Kembalikan ${rm.size} barang yang dihilangkan</button>` : '<span></span>'}<button type="button" class="btn" data-sjsub="${esc(d.dk)}"${show.length ? '' : ' disabled'}>Submit</button></div>`;
-      else foot = `<div class="sj-ft"><span class="sj-info">Disubmit ${esc(fmt(d.subAt))} ${hm(d.subAt)}${d.subBy ? ' oleh ' + esc(d.subBy) : ''}. Cetak di menu Gudang Sukses.</span></div>`;
+      const editable = !d.mine, rm = new Set(editable ? myDraft(d.dk) : []), mk = new Set(d.mine ? d.mine.keep : []);
+      const show = editable ? rows : rows.filter(r => mk.has(r.id)), nKeep = rows.filter(r => !rm.has(r.id)).length;
+      const others = d.subList.filter(x => x.u !== uname()).map(pname);
+      body = `<thead><tr><th>No.</th><th>Produk</th><th>Varian</th><th>Ada/Diminta</th>${editable ? '<th class="sj-x"></th>' : ''}</tr></thead><tbody>` +
+        show.map((r, i) => `<tr class="${rm.has(r.id) ? 'sj-gray' : ''}"><td>${i + 1}</td><td>${esc(r.prod)}</td><td>${varCell(r)}</td><td><span class="sj-blank"></span> / ${NF(r.min)}</td>${editable ? `<td class="sj-x">${rm.has(r.id)
+          ? `<button type="button" class="sj-vb" data-sjv="${esc(d.dk)}" data-id="${esc(r.id)}" title="Kembalikan barang ini" aria-label="Kembalikan barang ini">✓</button>`
+          : `<button type="button" class="sj-xb" data-sjx="${esc(d.dk)}" data-id="${esc(r.id)}" title="Hilangkan dari daftar" aria-label="Hilangkan dari daftar">✕</button>`}</td>` : ''}</tr>`).join('') + '</tbody>';
+      const oi = others.length ? `Sudah disubmit juga oleh ${esc(others.join(', '))}. ` : '';
+      if (editable) foot = `<div class="sj-ft">${rm.size ? `<button type="button" class="lnk" data-sjrs="${esc(d.dk)}">Kembalikan data yang dihapus (${rm.size})</button>` : (oi ? `<span class="sj-info">${oi}</span>` : '<span></span>')}<span class="sj-bt">${delBtn(d)}<button type="button" class="btn" data-sjsub="${esc(d.dk)}"${nKeep ? '' : ' disabled'}>Submit</button></span></div>`;
+      else foot = `<div class="sj-ft"><span class="sj-info">Anda submit ${esc(fmt(d.mine.at))} ${hm(d.mine.at)}. ${oi}Cetak di menu Gudang Sukses.</span><span class="sj-bt">${delBtn(d)}</span></div>`;
     } else {
-      body = `<thead><tr><th>No.</th><th>Produk</th><th>Varian</th><th>Ada/Diminta</th></tr></thead><tbody>` +
-        rows.map((r, i) => `<tr class="${!d.pending && !kept.has(r.id) ? 'sj-gray' : ''}${flt.q && ((r.prod || '') + ' ' + (r.vn || '')).toLowerCase().includes(flt.q.toLowerCase()) ? ' sj-hit' : ''}"><td>${i + 1}</td><td>${esc(r.prod)}</td><td>${varCell(r)}</td><td>${NF(r.ada)}/${NF(r.min)}</td></tr>`).join('') + '</tbody>';
-      foot = d.pending ? '<div class="sj-ft"><span class="sj-info">Menunggu hasil submit dari Picker Gudang. Tombol Print muncul setelah Picker submit.</span></div>'
-        : `<div class="sj-ft"><span class="sj-info">${d.pr ? 'Dicetak ' + d.pr + '×, terakhir ' + esc(fmt(d.prAt)) + ' ' + hm(d.prAt) + '. ' : ''}Baris abu-abu = tidak ada di hasil Picker.</span><button type="button" class="btn" data-sjpr="${esc(d.dk)}">🖨 ${d.pr ? 'Print Ulang' : 'Print'} (A4)</button></div>`;
+      body = `<thead><tr><th>No.</th><th>Produk</th><th>Varian</th><th>Ada/Diminta</th><th class="sj-qc"></th></tr></thead><tbody>` +
+        rows.map((r, i) => {
+          const ks = d.subList.filter(x => (x.keep || []).includes(r.id)), q = d.dk + '|' + r.id;
+          const hit = flt.q && ((r.prod || '') + ' ' + (r.vn || '')).toLowerCase().includes(flt.q.toLowerCase());
+          return `<tr class="${!d.pending && !d.keepAll.has(r.id) ? 'sj-gray' : ''}${hit ? ' sj-hit' : ''}"><td>${i + 1}</td><td>${esc(r.prod)}</td><td>${varCell(r)}</td><td>${NF(r.ada)}/${NF(r.min)}</td><td class="sj-qc">${ks.length > 1 ? `<button type="button" class="sj-q${openQ[q] ? ' on' : ''}" data-sjq="${esc(q)}" title="Siapa saja Picker yang submit barang ini?" aria-label="Lihat Picker yang submit barang ini">?</button>` : ''}</td></tr>`
+            + (ks.length > 1 && openQ[q] ? `<tr class="sj-qr"><td></td><td colspan="4">Disubmit oleh: ${ks.map(x => `<b>${esc(pname(x))}</b> <small>(${hm(x.at)})</small>`).join(', ')}</td></tr>` : '');
+        }).join('') + '</tbody>';
+      foot = d.pending ? `<div class="sj-ft"><span class="sj-info">Menunggu hasil submit dari Picker Gudang. Tombol Print muncul setelah Picker submit.</span><span class="sj-bt">${delBtn(d)}</span></div>`
+        : `<div class="sj-ft"><span class="sj-info">${d.pr ? 'Dicetak ' + d.pr + '×, terakhir ' + esc(fmt(d.prAt)) + ' ' + hm(d.prAt) + '. ' : ''}Baris abu-abu = tidak ada di hasil Picker (tidak ikut dicetak).</span><span class="sj-bt">${delBtn(d)}<button type="button" class="btn" data-sjpr="${esc(d.dk)}">🖨 ${d.pr ? 'Print Ulang' : 'Print'} (A4)</button></span></div>`;
     }
-    const k = page + d.dk, op = k in openD ? openD[k] : d.pending || d.day === dayWIB(Date.now());
-    return `<details class="sj" data-sk="${esc(k)}"${op ? ' open' : ''}><summary><b>${esc(sjNo(d))}</b><span>${esc(d.adm || '-')} · Tahap ${d.tahap}</span><span class="tag sjst${stCls(d)}">${stText(d, page)}</span></summary>
-      <div class="sj-doc">${head(d)}<div class="tw"><table>${body}</table></div>${foot}</div></details>`;
+    const k = page + d.dk, op = k in openD ? openD[k] : (page === 'pk' ? !d.mine : d.pending) || d.day === dayWIB(Date.now());
+    return `<details class="sj" data-sk="${esc(k)}"${op ? ' open' : ''}><summary><b>${esc(sjNo(d))}</b><span>${esc(d.adm || '-')} · Tahap ${d.tahap}</span><span class="tag sjst${stCls(d, page)}">${stText(d, page)}</span></summary>
+      <div class="sj-doc">${head(d, page)}<div class="tw"><table>${body}</table></div>${foot}</div></details>`;
   }
 
   function passes(d) {
@@ -117,14 +153,16 @@
       const inf = $('#gsFltInfo'); if (inf) inf.textContent = fltOn() ? `Filter aktif: ${list.length} surat jalan cocok (semua folder & tanggal).` : '';
     }
     $('#' + page + 'Tabs').innerHTML = ORDER.map(s => {
-      const n = list.filter(d => d.src === s && (isGs || d.pending)).length;
+      const n = list.filter(d => d.src === s && (isGs || !d.mine)).length;
       return `<button type="button" class="cftab${tab[page] === s ? ' on' : ''}" data-sjt="${esc(s)}">${esc(s)}<span>${n}</span></button>`;
     }).join('');
     const today = dayWIB(Date.now()), mine = list.filter(d => d.src === tab[page]);
     const tdy = mine.filter(d => d.day === today).sort((a, b) => a.tahap - b.tahap || a.no - b.no);
     const oth = mine.filter(d => d.day !== today).sort((a, b) => b.day.localeCompare(a.day) || b.tahap - a.tahap || a.no - b.no);
+    view[page] = seg[page] === 'today' ? tdy : oth;
     $('#' + page + 'Seg').innerHTML = [['today', 'Hari Ini', tdy.length], ['other', 'Tanggal Lain', oth.length]]
-      .map(([k, t, n]) => `<button type="button" class="sj-sg${seg[page] === k ? ' on' : ''}" data-sjg="${k}">${t}<span>${n}</span></button>`).join('');
+      .map(([k, t, n]) => `<button type="button" class="sj-sg${seg[page] === k ? ' on' : ''}" data-sjg="${k}">${t}<span>${n}</span></button>`).join('')
+      + (isBoss() && view[page].length ? `<button type="button" class="btn ghost sj-delall" data-sjda="1">🗑 Hapus semua (${view[page].length})</button>` : '');
     let html = '';
     if (seg[page] === 'today') {
       if (!tdy.length) html = `<div class="empty">${isGs && fltOn() ? 'Tidak ada surat jalan hari ini yang cocok dengan filter' : 'Belum ada pengajuan hari ini'} di folder ${esc(tab[page])}.${oth.length ? ` Ada ${oth.length} surat jalan di tab <b>Tanggal Lain</b>.` : ''}</div>`;
@@ -146,28 +184,37 @@
   /* ---------- aksi ---------- */
   const find = dk => docs.find(d => d.dk === dk);
   function submit(dk) {
-    const d = find(dk); if (!d || !d.pending) return;
-    const rm = new Set(draft[dk] || []), rows = rowsOf(d), keep = rows.filter(r => !rm.has(r.id)).map(r => r.id);
+    const d = find(dk); if (!d || d.mine || !me) return;
+    const u = uname(), rm = new Set(myDraft(dk)), rows = rowsOf(d), keep = rows.filter(r => !rm.has(r.id)).map(r => r.id);
     if (!keep.length) return msg('#pkMsg', 'Tidak ada barang tersisa untuk disubmit.');
-    const id = 'sj_' + d.day + '_' + d.tahap + '_' + hash(d.gk + '#' + d.rev), now = Date.now(); // ID tetap: submit ganda tidak membuat surat jalan dobel
-    const rec = { id, gk: d.gk, rev: d.rev, no: d.no, day: d.day, adm: d.adm, src: d.src, tahap: d.tahap, ts: d.ts, ids: rows.map(r => r.id),
-      items: rows.map(r => ({ id: r.id, prod: r.prod, vn: r.vn, vc: r.vc, min: r.min })), keep, subAt: now, subBy: me ? me.name : '', pr: 0 };
-    if (!save(rec)) return msg('#pkMsg', 'Gagal menyimpan. Penyimpanan penuh atau tidak ada koneksi.');
-    delete draft[dk]; store.set(DK, draft);
-    msg('#pkMsg', sjNo(d) + ' berhasil disubmit. Status: Menunggu di Print (cetak di menu Gudang Sukses).', true);
+    const sub = { name: me.name || u, keep, at: Date.now() }, id = docId(d);
+    const p = d.id ? { id, subs: { [u]: sub } } // surat jalan sudah ada (disubmit Picker lain): hanya tambah hasil akun ini
+      : { id, gk: d.gk, rev: d.rev, no: d.no, day: d.day, adm: d.adm, src: d.src, tahap: d.tahap, ts: d.ts, ids: rows.map(r => r.id), items: rows.map(snap), subs: { [u]: sub } };
+    setDraft(dk, []);
+    patch([p]).then(() => msg('#pkMsg', sjNo(d) + ' berhasil disubmit. Status: Menunggu di Print (cetak di menu Gudang Sukses).', true))
+      .catch(() => msg('#pkMsg', 'Gagal menyimpan. Periksa koneksi lalu submit lagi.'));
     render('pk');
+  }
+  // tanda hapus (surat jalan disembunyikan; data pengajuan tidak ikut terhapus)
+  function tomb(d) {
+    const t = { id: docId(d), deleted: true, delAt: Date.now(), delBy: me ? me.name : '' };
+    return d.id ? t : Object.assign(t, { gk: d.gk, rev: d.rev, no: d.no, day: d.day, adm: d.adm, src: d.src, tahap: d.tahap, ts: d.ts, ids: d.ids, items: rowsOf(d).map(snap) });
+  }
+  function delDocs(list, page) {
+    if (!isBoss() || !list.length) return;
+    patch(list.map(tomb)).catch(() => alert('Gagal menghapus. Periksa koneksi lalu coba lagi.'));
+    render(page);
   }
   const PER = 10; // jumlah barang per lembar surat jalan
   function printDoc(d) {
-    const rows = rowsOf(d), kept = new Set(d.keep || []), now = Date.now(), box = '<i class="bx"></i>'.repeat(5);
+    const rows = rowsOf(d).filter(r => d.keepAll.has(r.id)), now = Date.now(), box = '<i class="bx"></i>'.repeat(5); // baris abu-abu tidak dicetak
     const pages = []; for (let i = 0; i < rows.length; i += PER) pages.push(rows.slice(i, i + PER));
     const info = `<dl class="info"><div><dt>No. Surat Jalan</dt><dd>: ${esc(sjNo(d))}</dd></div><div><dt>Nama Admin</dt><dd>: ${esc(d.adm || '-')}</dd></div><div><dt>Kode Barang</dt><dd>: ${esc(d.src)}</dd></div></dl>`;
     const sheet = (list, pi) => {
-      const tr = list.map((r, i) => `<tr${kept.has(r.id) ? '' : ' class="g"'}><td class="c">${pi * PER + i + 1}</td><td>${esc(r.prod)}</td><td>${esc(r.vn || '-')}</td><td class="c ad">${box}<span class="sl">/</span><b>${NF(r.min)}</b></td></tr>`).join('');
+      const tr = list.map((r, i) => `<tr><td class="c">${pi * PER + i + 1}</td><td>${esc(r.prod)}</td><td>${esc(r.vn || '-')}</td><td class="c ad">${box}<span class="sl">/</span><b>${NF(r.min)}</b></td></tr>`).join('');
       return `<section class="pg"><div class="kop"><h1>Surat Jalan Pengajuan Barang Online</h1>${pages.length > 1 ? `<div class="hal">Lembar ${pi + 1} dari ${pages.length}</div>` : ''}</div>
         ${info}<div class="th">Tahap ${d.tahap}</div>
         <table><thead><tr><th class="c" style="width:12mm">No.</th><th>Produk</th><th style="width:34mm">Varian</th><th class="c" style="width:62mm">Ada / Diminta</th></tr></thead><tbody>${tr}</tbody></table>
-        <div class="note">Baris abu-abu = tidak ada di hasil Picker.</div>
         <div class="ttd"><p>Tertanda,</p>
           <div class="sg"><div><div class="role">Admin Online</div><div class="sp"></div><div class="ln"></div><div class="cap">Nama &amp; Tanda Tangan</div></div>
           <div><div class="role">Picker Gudang</div><div class="sp"></div><div class="ln"></div><div class="cap">Nama &amp; Tanda Tangan</div></div></div>
@@ -196,8 +243,7 @@
     const f = document.createElement('iframe'); f.setAttribute('aria-hidden', 'true'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
     document.body.appendChild(f); const w = f.contentWindow; w.document.open(); w.document.write(html); w.document.close();
     setTimeout(() => { try { w.focus(); w.print() } catch (e) { alert('Browser tidak bisa mencetak dari halaman ini.') } setTimeout(() => f.remove(), 3000) }, 350);
-    const rec = Object.assign({}, sjs.find(x => x.id === d.id) || d); rec.pr = (rec.pr || 0) + 1; rec.prAt = now; rec.prBy = me ? me.name : '';
-    save(rec);
+    patch([{ id: d.id, pr: (d.pr || 0) + 1, prAt: now, prBy: me ? me.name : '' }]);
   }
 
   ['gs', 'pk'].forEach(page => {
@@ -207,8 +253,14 @@
       const t = e.target.closest('[data-sjt]'); if (t) { tab[page] = t.dataset.sjt; render(page); return }
       const sg = e.target.closest('[data-sjg]'); if (sg) { seg[page] = sg.dataset.sjg; render(page); return }
       const x = e.target.closest('[data-sjx]');
-      if (x) { const dk = x.dataset.sjx, id = x.dataset.id; askYN('Yakin menghilangkan barang ini dari daftar?', () => { (draft[dk] = draft[dk] || []).includes(id) || draft[dk].push(id); store.set(DK, draft); render('pk') }); return }
-      const rs = e.target.closest('[data-sjrs]'); if (rs) { delete draft[rs.dataset.sjrs]; store.set(DK, draft); render('pk'); return }
+      if (x) { const dk = x.dataset.sjx, id = x.dataset.id; askYN('Yakin menghilangkan barang ini dari daftar?', () => { const l = myDraft(dk); if (!l.includes(id)) setDraft(dk, l.concat(id)); render('pk') }); return }
+      const rs = e.target.closest('[data-sjrs]'); if (rs) { setDraft(rs.dataset.sjrs, []); render('pk'); return }
+      const vb = e.target.closest('[data-sjv]'); if (vb) { setDraft(vb.dataset.sjv, myDraft(vb.dataset.sjv).filter(i => i !== vb.dataset.id)); render('pk'); return }
+      const qb = e.target.closest('[data-sjq]'); if (qb) { openQ[qb.dataset.sjq] = !openQ[qb.dataset.sjq]; render('gs'); return }
+      const dd = e.target.closest('[data-sjd]');
+      if (dd) { const d = find(dd.dataset.sjd); if (d) askYN('Hapus surat jalan ' + sjNo(d) + ' (' + (d.adm || '-') + ', Tahap ' + d.tahap + ')? Surat jalan hilang dari Gudang Sukses dan Picker Gudang. Data di menu Pengajuan tidak ikut terhapus.', () => delDocs([d], page)); return }
+      const da = e.target.closest('[data-sjda]');
+      if (da) { const l = view[page].slice(); askYN('Hapus SEMUA ' + l.length + ' surat jalan yang sedang tampil (folder ' + tab[page] + ', ' + (seg[page] === 'today' ? 'Hari Ini' : 'Tanggal Lain') + (page === 'gs' && fltOn() ? ', sesuai filter' : '') + ')? Data di menu Pengajuan tidak ikut terhapus.', () => delDocs(l, page)); return }
       const sb = e.target.closest('[data-sjsub]'); if (sb) { submit(sb.dataset.sjsub); return }
       const pr = e.target.closest('[data-sjpr]'); if (pr) { const d = find(pr.dataset.sjpr); if (d && !d.pending) printDoc(d) }
     });

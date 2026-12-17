@@ -147,3 +147,15 @@
 .sj-sg.on{background:var(--pri);border-color:var(--pri);color:#fff}.sj-sg.on span{background:rgba(255,255,255,.25);color:#fff}
 .sj-hit td{background:rgba(255,213,79,.3)}
 @media(max-width:700px){.sj-f.wide{grid-column:1/-1}}
+
+/* Picker: kembalikan barang (✓), ikon ?, hapus surat jalan */
+.sj-vb{width:30px;height:30px;border-radius:8px;border:1px solid #b6dfc7;background:#e1f4ea;color:var(--ok);font-weight:800;cursor:pointer;line-height:1;padding:0}
+.sj-q{width:22px;height:22px;border-radius:50%;border:1px solid var(--line);background:var(--inp);color:var(--mute);font-size:12px;font-weight:700;line-height:1;padding:0;cursor:pointer}
+.sj-q.on{background:var(--pri);border-color:var(--pri);color:#fff}
+.sj-qc{width:34px;text-align:center}
+.sj-qr td{font-size:13px;background:rgba(120,130,145,.1)}
+.sj-bt{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.sj-del,.sj-delall{width:auto;color:var(--bad)}
+.sj-delall{margin-left:auto;white-space:nowrap}
+.sj-seg{flex-wrap:wrap;align-items:center}
+@media(max-width:700px){.sj-bt{width:100%}.sj-bt .btn{flex:1}.sj-delall{width:100%;margin-left:0}}
