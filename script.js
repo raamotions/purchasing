@@ -1733,6 +1733,7 @@ function renderRw() {
 function applyDocs(docs) { // kembalikan tiap dokumen ke kondisi "sebelum"
   const ops = [];
   docs.forEach(d => {
+    if (d.c === 'sjs') { if (!d.b && d.a) return; if (d.b && window.sjRestore) window.sjRestore(d.b.id); return } // surat jalan (Gudang Sukses / Picker): dipulihkan lewat gudangsukses.js
     const arr = d.c === 'requests' ? reqs : d.c === 'records' ? records : d.c === 'downloads' ? downloads : d.c === 'returns' ? returns : d.c === 'pstock' ? pstock : d.c === 'rgoods' ? rgoods : null; if (!arr) return;
     if (!d.b) { if (d.a) { const j = arr.findIndex(x => x.id === d.a.id); if (j >= 0) arr.splice(j, 1); ops.push([d.c, 'del', d.a.id]) } return } // data yang dibuat oleh perubahan itu dibatalkan
     const i = arr.findIndex(x => x.id === d.b.id), o = cl(d.b);

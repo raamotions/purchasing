@@ -4,7 +4,9 @@
    - Satu surat jalan bisa disubmit beberapa akun Picker; Gudang Sukses menggabungkan hasilnya dan mencatat siapa yang submit (ikon ? bila >1 Picker pada barang yang sama)
    - Tiap menu dipisah tab Hari Ini / Tanggal Lain; Gudang Sukses punya filter (produk, tanggal+jam, admin, tahap)
    - Print A4: tiap 10 barang = 1 lembar lengkap dengan cop & tanda tangan; baris abu-abu, nama Picker, dan ikon ? tidak ikut tercetak
-   - Owner & Developer bisa menghapus satu atau semua surat jalan (data pengajuan tidak ikut terhapus)
+   - Owner & Developer bisa menghapus satu atau semua surat jalan (data pengajuan tidak ikut terhapus). Penghapusan tercatat di menu Riwayat (menu "SURAT JALAN") dan
+     surat jalan yang terhapus bisa dipulihkan lewat panel "Surat jalan terhapus" di bawah daftar (Gudang Sukses & Picker Gudang) atau tombol Pulihkan di Riwayat
+   - Status surat jalan: Menunggu Picker -> Menunggu di Print -> Sudah di Print -> Lengkap / Kurang (otomatis setelah barangnya diinput di menu Purchase; sama seperti status Purchase)
    - Data disimpan di koleksi Firestore "sjs" (mode lokal: localStorage "pp_sjs") */
 (function () {
   const ORDER = ['Kode A', 'Kode B', 'Kode AG', 'Aling', 'Kode BG'];
@@ -52,10 +54,11 @@
     : s.keep ? [{ u: s.subBy || '?', name: s.subBy || '-', keep: s.keep, at: s.subAt }] : [];
 
   /* ---------- susun daftar surat jalan dari pengajuan + hasil submit Picker ---------- */
-  let rmap = new Map();
+  let rmap = new Map(), recIds = new Set();
   const gOf = r => [dayWIB(r.ts), r.adm || '', r.src, Number(r.tahap) || 1].join(SEP);
   function build() {
     rmap = new Map(reqs.map(r => [r.id, r])); // data Pengajuan terbaru
+    recIds = new Set(records.filter(x => x.rid).map(x => x.rid)); // pengajuan yang sudah ada input-nya di menu Purchase
     const byG = {};
     reqs.forEach(r => {
       if (!ORDER.includes(r.src)) return;
@@ -93,9 +96,38 @@
     return rows.sort((a, b) => coll.compare(a.prod || '', b.prod || '') || coll.compare(a.vn || '', b.vn || ''));
   }
   const snap = r => ({ id: r.id, prod: r.prod, vn: r.vn, vc: r.vc, min: r.min });
-  const stText = (d, page) => page === 'pk' ? (d.mine ? (d.pr ? 'Sudah di Print' : 'Menunggu di Print') : 'Belum disubmit') : d.pending ? 'Menunggu Picker' : d.pr ? 'Sudah di Print' : 'Menunggu di Print';
-  const stCls = (d, page) => page === 'pk' ? (d.mine ? (d.pr ? ' ok' : ' wait') : '') : d.pending ? '' : d.pr ? ' ok' : ' wait';
+  // status penerimaan (sama dengan status di menu Purchase): hanya dihitung dari barang yang ikut tercetak (tidak disilang Picker).
+  // Kosong = belum ada barang yang diinput di Purchase; Lengkap = semua barang sudah mencapai jumlah diminta; Kurang = sudah diinput tapi belum semuanya cukup.
+  function recvOf(d, page) {
+    if (d.pending) return '';
+    const ks = page === 'pk' ? new Set(d.mine ? d.mine.keep : []) : d.keepAll, rows = rowsOf(d).filter(r => ks.has(r.id));
+    if (!rows.some(r => recIds.has(r.id))) return '';
+    return rows.every(r => r.ada >= r.min) ? 'Lengkap' : 'Kurang';
+  }
+  const stText = (d, page, rv) => page === 'pk' ? (d.mine ? (rv || (d.pr ? 'Sudah di Print' : 'Menunggu di Print')) : 'Belum disubmit') : d.pending ? 'Menunggu Picker' : (rv || (d.pr ? 'Sudah di Print' : 'Menunggu di Print'));
+  const stCls = (d, page, rv) => rv ? (rv === 'Lengkap' ? ' lk' : ' kr') : page === 'pk' ? (d.mine ? (d.pr ? ' ok' : ' wait') : '') : d.pending ? '' : d.pr ? ' ok' : ' wait';
   const pname = x => x.name || x.u;
+
+  /* ---------- surat jalan terhapus (khusus Owner / Developer): bisa dipulihkan ---------- */
+  const delNo = s => s.day ? sjNo(Object.assign({}, s, { tahap: s.tahap || 1, no: s.no || 0 })).replace(/-000$/, '') : s.id;
+  const delList = () => sjs.filter(s => s.deleted && s.gk).map(s => ({ s, n: rowsOf(s).length })).filter(x => x.n).sort((a, b) => (b.s.delAt || 0) - (a.s.delAt || 0));
+  function trashHtml(page) {
+    if (!isBoss()) return '';
+    const L = delList(); if (!L.length) return '';
+    const k = page + 'trash';
+    return `<details class="sj-trash" data-sk="${k}"${openD[k] ? ' open' : ''}><summary>♻ Surat jalan terhapus <span class="tag">${L.length}</span></summary>
+      <p class="hint">Surat jalan yang pernah dihapus tetapi barangnya masih ada di menu Pengajuan. Klik <b>Pulihkan</b> agar muncul kembali di Picker Gudang dan Gudang Sukses.</p>
+      <div class="tw"><table><thead><tr><th>Surat Jalan</th><th>Admin</th><th>Kode</th><th>Tahap</th><th>Barang</th><th>Dihapus</th><th></th></tr></thead><tbody>${L.map(({ s, n }) => `<tr><td class="nw"><b>${esc(delNo(s))}</b></td><td>${esc(s.adm || '-')}</td><td>${esc(s.src || '-')}</td><td>${s.tahap || '-'}</td><td>${n}</td><td class="nw">${s.delAt ? esc(fmt(s.delAt)) + ' ' + hm(s.delAt) : '-'}${s.delBy ? '<div class="tm">' + esc(s.delBy) + '</div>' : ''}</td><td class="nw"><button type="button" class="btn ghost sm" data-sjr="${esc(s.id)}">Pulihkan</button></td></tr>`).join('')}</tbody></table></div>
+      <div class="sj-ft"><span></span><span class="sj-bt"><button type="button" class="btn" data-sjrall="1">Pulihkan semua (${L.length})</button></span></div></details>`;
+  }
+  function restore(ids) {
+    const ok = new Set(sjs.filter(s => s.deleted && s.gk).map(s => s.id)); ids = ids.filter(i => ok.has(i)); if (!ids.length) return Promise.resolve();
+    const now = Date.now();
+    return patch(ids.map(id => ({ id, deleted: false, restAt: now, restBy: me ? me.name : '' })))
+      .then(() => toast(ids.length + ' surat jalan dipulihkan. Cek di Picker Gudang / Gudang Sukses.'))
+      .catch(() => toast('Gagal memulihkan. Periksa koneksi lalu coba lagi.'));
+  }
+  window.sjRestore = id => { start(); return restore([id]) }; // dipanggil tombol Pulihkan di menu Riwayat
 
   /* ---------- tampilan ---------- */
   const varCell = r => r.vn ? `<span class="sj-sw" style="background:${esc(r.vc || '#9aa3b2')}"></span>${esc(r.vn)}` : '<span class="sj-none">-</span>';
@@ -129,8 +161,8 @@
       foot = d.pending ? `<div class="sj-ft"><span class="sj-info">Menunggu hasil submit dari Picker Gudang. Tombol Print muncul setelah Picker submit.</span><span class="sj-bt">${delBtn(d)}</span></div>`
         : `<div class="sj-ft"><span class="sj-info">${d.pr ? 'Dicetak ' + d.pr + '×, terakhir ' + esc(fmt(d.prAt)) + ' ' + hm(d.prAt) + '. ' : ''}Baris abu-abu = barang yang disilang (X) oleh Picker ini, tetap tampil di sini tapi tidak ikut dicetak.</span><span class="sj-bt">${delBtn(d)}<button type="button" class="btn" data-sjpr="${esc(d.dk)}">🖨 ${d.pr ? 'Print Ulang' : 'Print'} (A4)</button></span></div>`;
     }
-    const k = page + d.dk, op = k in openD ? openD[k] : (page === 'pk' ? !d.mine : d.pending) || d.day === dayWIB(Date.now());
-    return `<details class="sj" data-sk="${esc(k)}"${op ? ' open' : ''}><summary><b>${esc(sjNo(d))}</b><span>${esc(d.adm || '-')} · Tahap ${d.tahap}</span>${page === 'gs' && d.subList.length ? `<span class="sj-pk">👤 ${esc(d.subList.map(pname).join(', '))}</span>` : ''}<span class="tag sjst${stCls(d, page)}">${stText(d, page)}</span></summary>
+    const rv = recvOf(d, page), k = page + d.dk, op = k in openD ? openD[k] : (page === 'pk' ? !d.mine : d.pending) || d.day === dayWIB(Date.now());
+    return `<details class="sj" data-sk="${esc(k)}"${op ? ' open' : ''}><summary><b>${esc(sjNo(d))}</b><span>${esc(d.adm || '-')} · Tahap ${d.tahap}</span>${page === 'gs' && d.subList.length ? `<span class="sj-pk">👤 ${esc(d.subList.map(pname).join(', '))}</span>` : ''}<span class="tag sjst${stCls(d, page, rv)}">${stText(d, page, rv)}</span></summary>
       <div class="sj-doc">${head(d, page)}<div class="tw"><table>${body}</table></div>${foot}</div></details>`;
   }
 
@@ -181,7 +213,7 @@
         html += `<details class="yr" data-sk="${k}"${op ? ' open' : ''}><summary>${esc(fmt(day + 'T00:00:00'))} <span class="tag">${ds.length} surat jalan</span></summary>${ds.map(d => docHtml(d, page)).join('')}</details>`;
       });
     }
-    $('#' + page + 'Body').innerHTML = html;
+    $('#' + page + 'Body').innerHTML = html + trashHtml(page);
   }
   window.renderGs = () => render('gs');
   window.renderPk = () => render('pk');
@@ -209,7 +241,9 @@
   function delDocs(list, page) {
     if (!isBoss() || !list.length) return;
     const seen = new Set(); list = list.filter(d => { const k = docId(d); if (seen.has(k)) return false; seen.add(k); return true });
+    const hops = list.map(d => logH('SURAT JALAN', 'hapus', sjNo(d) + ' · ' + (d.adm || '-') + ' · ' + d.src + ' · Tahap ' + d.tahap + ' · ' + rowsOf(d).length + ' barang', [{ c: 'sjs', b: { id: docId(d), day: d.day, adm: d.adm, src: d.src, tahap: d.tahap, no: d.no }, a: null }])); // tercatat di Riwayat
     patch(list.map(tomb)).catch(() => alert('Gagal menghapus. Periksa koneksi lalu coba lagi.'));
+    commit(hops);
     render(page);
   }
   const PER = 10; // jumlah barang per lembar surat jalan
@@ -268,6 +302,8 @@
       if (dd) { const d = find(dd.dataset.sjd); if (d) askYN('Hapus surat jalan ' + sjNo(d) + ' (' + (d.adm || '-') + ', Tahap ' + d.tahap + ')? Surat jalan hilang dari Gudang Sukses dan Picker Gudang. Data di menu Pengajuan tidak ikut terhapus.', () => delDocs([d], page)); return }
       const da = e.target.closest('[data-sjda]');
       if (da) { const l = view[page].slice(); askYN('Hapus SEMUA ' + l.length + ' surat jalan yang sedang tampil (folder ' + tab[page] + ', ' + (seg[page] === 'today' ? 'Hari Ini' : 'Tanggal Lain') + (page === 'gs' && fltOn() ? ', sesuai filter' : '') + ')? Data di menu Pengajuan tidak ikut terhapus.', () => delDocs(l, page)); return }
+      const rr = e.target.closest('[data-sjr]'); if (rr) { restore([rr.dataset.sjr]).then(() => render(page)); render(page); return }
+      const ra = e.target.closest('[data-sjrall]'); if (ra) { askYN('Pulihkan semua surat jalan yang terhapus?', () => restore(delList().map(x => x.s.id)).then(() => render(page))); return }
       const sb = e.target.closest('[data-sjsub]'); if (sb) { submit(sb.dataset.sjsub); return }
       const pr = e.target.closest('[data-sjpr]'); if (pr) { const d = find(pr.dataset.sjpr); if (d && !d.pending) printDoc(d) }
     });
