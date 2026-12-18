@@ -3,7 +3,7 @@
    - Picker Gudang: tiap akun punya daftar sendiri. Tombol X menandai barang tidak ada (baris abu-abu, X berubah ✓ untuk mengembalikan). Submit -> "Menunggu di Print"
    - Satu surat jalan bisa disubmit beberapa akun Picker; Gudang Sukses menggabungkan hasilnya dan mencatat siapa yang submit (ikon ? bila >1 Picker pada barang yang sama)
    - Tiap menu dipisah tab Hari Ini / Tanggal Lain; Gudang Sukses punya filter (produk, tanggal+jam, admin, tahap)
-   - Print A4: tiap 10 barang = 1 lembar lengkap dengan cop & tanda tangan; baris abu-abu, nama Picker, dan ikon ? tidak ikut tercetak
+   - Print A4: barang diisi sepenuh lembar sampai tepat di atas Tertanda (jumlah per lembar mengikuti tinggi baris), sisanya ke lembar berikutnya, tiap lembar lengkap dengan cop & tanda tangan; baris abu-abu, nama Picker, dan ikon ? tidak ikut tercetak
    - Owner & Developer bisa menghapus satu atau semua surat jalan (data pengajuan tidak ikut terhapus). Penghapusan tercatat di menu Riwayat (menu "SURAT JALAN") dan
      surat jalan yang terhapus bisa dipulihkan lewat panel "Surat jalan terhapus" di bawah daftar (Gudang Sukses & Picker Gudang) atau tombol Pulihkan di Riwayat
    - Status surat jalan: Menunggu Picker -> Menunggu di Print -> Sudah di Print -> Lengkap / Kurang (otomatis setelah barangnya diinput di menu Purchase; sama seperti status Purchase)
@@ -216,6 +216,16 @@
     }
     $('#' + page + 'Body').innerHTML = html + trashHtml(page);
   }
+  // ikon merah di menu: jumlah surat jalan baru yang belum disubmit akun ini di Picker Gudang
+  window.sjBadge = () => {
+    let n = 0; try { if (me && can('pk')) { start(); build(); n = docs.filter(d => !d.mine).length } } catch (e) { }
+    [['#ngGudangSukses > button', 'sjBdP'], ['#ngGudangSukses .sub [data-t="pk"]', 'sjBdC']].forEach(([q, c]) => {
+      const b = $(q); if (!b) return; let x = b.querySelector('.' + c);
+      if (!n) { if (x) x.remove(); return }
+      if (!x) { x = document.createElement('span'); x.className = 'nbd ' + c; b.appendChild(x) }
+      x.textContent = n > 99 ? '99+' : n; x.title = n + ' surat jalan baru di Picker Gudang';
+    });
+  };
   window.renderGs = () => render('gs');
   window.renderPk = () => render('pk');
   window.gsTabOf = t => tab[t] + ' · ' + (seg[t] === 'today' ? 'Hari Ini' : 'Tanggal Lain'); // dipakai pelacak posisi karyawan (Profil)
@@ -253,23 +263,21 @@
     patch([d.legacy || !d.pu ? Object.assign({ id: d.id }, v) : { id: d.id, subs: { [d.pu]: v } }]).catch(() => toast('Gagal menyimpan Print Done. Periksa koneksi lalu coba lagi.'));
     render('gs');
   }
-  const PER = 10; // jumlah barang per lembar surat jalan
+  // Print A4: barang diisi sebanyak mungkin ke satu lembar sampai tepat di atas "Tertanda"; sisanya baru pindah ke lembar berikutnya (diukur langsung di browser)
   function printDoc(d) {
     const rows = rowsOf(d).filter(r => d.keepAll.has(r.id)), now = Date.now(), box = '<i class="bx"></i>'.repeat(5); // baris abu-abu tidak dicetak
-    const pages = []; for (let i = 0; i < rows.length; i += PER) pages.push(rows.slice(i, i + PER));
     const info = `<dl class="info"><div><dt>No. Surat Jalan</dt><dd>: ${esc(sjNo(d))}</dd></div><div><dt>Nama Admin</dt><dd>: ${esc(d.adm || '-')}</dd></div><div><dt>Kode Barang</dt><dd>: ${esc(d.src)}</dd></div></dl>`;
-    const sheet = (list, pi) => {
-      const tr = list.map((r, i) => `<tr><td class="c">${pi * PER + i + 1}</td><td>${esc(r.prod)}</td><td>${esc(r.vn || '-')}</td><td class="c ad">${box}<span class="sl">/</span><b>${NF(r.min)}</b></td></tr>`).join('');
-      return `<section class="pg"><div class="kop"><h1>Surat Jalan Pengajuan Barang Online</h1>${pages.length > 1 ? `<div class="hal">Lembar ${pi + 1} dari ${pages.length}</div>` : ''}</div>
+    const rowHtml = (r, n) => `<tr><td class="c">${n}</td><td>${esc(r.prod)}</td><td>${esc(r.vn || '-')}</td><td class="c ad">${box}<span class="sl">/</span><b>${NF(r.min)}</b></td></tr>`;
+    const sheet = () => `<section class="pg"><div class="kop"><h1>Surat Jalan Pengajuan Barang Online</h1><div class="hal">Lembar 1 dari 99</div></div>
         ${info}<div class="th">Tahap ${d.tahap}</div>
-        <table><thead><tr><th class="c" style="width:12mm">No.</th><th>Produk</th><th style="width:34mm">Varian</th><th class="c" style="width:62mm">Ada / Diminta</th></tr></thead><tbody>${tr}</tbody></table>
+        <table><thead><tr><th class="c" style="width:12mm">No.</th><th>Produk</th><th style="width:34mm">Varian</th><th class="c" style="width:62mm">Ada / Diminta</th></tr></thead><tbody></tbody></table>
         <div class="ttd"><p>Tertanda,</p>
           <div class="sg"><div><div class="role">Admin Online</div><div class="sp"></div><div class="ln"></div><div class="cap">Nama &amp; Tanda Tangan</div></div>
           <div><div class="role">Picker Gudang</div><div class="sp"></div><div class="ln"></div><div class="cap">Nama &amp; Tanda Tangan</div></div></div>
           <div class="ft">Dicetak ${esc(fmt(now))} ${hm(now)}</div></div></section>`;
-    };
     const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(sjNo(d))}</title><style>
       @page{size:A4;margin:16mm 15mm}*{box-sizing:border-box}
+      @media screen{body{width:180mm}}
       body{font-family:"Times New Roman",Times,serif;color:#000;font-size:12pt;margin:0;line-height:1.35}
       .pg{height:262mm;display:flex;flex-direction:column;break-after:page;page-break-after:always;overflow:hidden}
       .pg:last-child{break-after:auto;page-break-after:auto}
@@ -287,10 +295,23 @@
       .sg{display:flex;justify-content:space-between;gap:20mm}.sg>div{flex:1;text-align:center}
       .sg .role{font-weight:700}.sg .sp{height:24mm}
       .sg .ln{border-top:1px solid #000;margin:0 6mm}.sg .cap{font-size:9.5pt;color:#444;margin-top:3px}
-      .ft{margin-top:12px;font-size:9pt;color:#666;text-align:right}</style></head><body>${pages.map((l, i) => sheet(l, i)).join('')}</body></html>`;
-    const f = document.createElement('iframe'); f.setAttribute('aria-hidden', 'true'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+      .ft{margin-top:12px;font-size:9pt;color:#666;text-align:right}</style></head><body></body></html>`;
+    const paginate = doc => { // isi baris satu per satu; kalau lembar meluber (menimpa area Tertanda) baris itu dipindah ke lembar berikutnya
+      let i = 0; const secs = [];
+      while (i < rows.length) {
+        doc.body.insertAdjacentHTML('beforeend', sheet()); const sec = doc.body.lastElementChild, tb = sec.querySelector('tbody'); let n = 0;
+        while (i < rows.length) {
+          tb.insertAdjacentHTML('beforeend', rowHtml(rows[i], i + 1));
+          if (sec.scrollHeight > sec.clientHeight + 1 && n > 0) { tb.lastElementChild.remove(); break }
+          i++; n++;
+        }
+        secs.push(sec);
+      }
+      secs.forEach((sec, k) => { const h = sec.querySelector('.hal'); if (secs.length > 1) h.textContent = 'Lembar ' + (k + 1) + ' dari ' + secs.length; else h.remove() });
+    };
+    const f = document.createElement('iframe'); f.setAttribute('aria-hidden', 'true'); f.style.cssText = 'position:fixed;left:-10000px;top:0;width:210mm;height:297mm;border:0'; // lebar A4 agar pengukuran baris sama dengan hasil cetak
     document.body.appendChild(f); const w = f.contentWindow; w.document.open(); w.document.write(html); w.document.close();
-    setTimeout(() => { try { w.focus(); w.print() } catch (e) { alert('Browser tidak bisa mencetak dari halaman ini.') } setTimeout(() => f.remove(), 3000) }, 350);
+    setTimeout(() => { try { paginate(w.document); w.focus(); w.print() } catch (e) { alert('Browser tidak bisa mencetak dari halaman ini.') } setTimeout(() => f.remove(), 3000) }, 350);
     patch([d.legacy || !d.pu ? { id: d.id, pr: (d.pr || 0) + 1, prAt: now, prBy: me ? me.name : '' } : { id: d.id, subs: { [d.pu]: { pr: (d.pr || 0) + 1, prAt: now, prBy: me ? me.name : '' } } }]);
   }
 

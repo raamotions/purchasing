@@ -244,6 +244,7 @@ function refresh() {
   if (window.renderGs && $('#gs').classList.contains('on')) renderGs();
   if (window.renderPk && $('#pk').classList.contains('on')) renderPk();
   renderNotif();
+  if (window.sjBadge) sjBadge();
 }
 let rfT = 0;
 function refreshSoon() { if (rfT) return; rfT = setTimeout(() => { rfT = 0; refresh() }, 200) } // gabungkan banyak update Firestore beruntun menjadi satu kali gambar ulang
