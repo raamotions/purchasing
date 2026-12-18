@@ -27,7 +27,7 @@
   const myDraft = dk => (draft[uname()] || {})[dk]; // undefined = belum disentuh akun ini
   const setDraft = (dk, arr) => { const u = uname(); draft[u] = draft[u] || {}; if (arr) draft[u][dk] = arr; else delete draft[u][dk]; store.set(DK, draft) };
   // barang yang tampak disilang untuk akun ini: pilihan akun ini sendiri; kalau belum disentuh, ikuti silang Picker lain (bisa dibatalkan / ditambah)
-  const rmOf = d => { const my = myDraft(d.dk); if (my) return my; const me_ = uname(); return rowsOf(d).filter(r => d.subList.some(x => x.u !== me_ && !(x.keep || []).includes(r.id))).map(r => r.id) };
+  const rmOf = d => { const my = myDraft(d.dk); if (my) return my; const me_ = uname(); return rowsOf(d).filter(r => d.subList.some(x => x.u !== me_ && (x.ids || d.ids || []).includes(r.id) && !(x.keep || []).includes(r.id))).map(r => r.id) };
   const docId = d => d.id || 'sj_' + d.day + '_' + d.tahap + '_' + hash(d.gk + '#' + d.rev); // ID tetap: tidak membuat surat jalan dobel
 
   function start() {
@@ -76,6 +76,9 @@
     Object.keys(byG).forEach(gk => {
       const used = new Set(); (sub[gk] || []).forEach(s => (s.ids || []).forEach(i => used.add(i)));
       const rest = byG[gk].filter(r => !used.has(r.id)); if (!rest.length) return;
+      // pengajuan baru pada kelompok yang sama (tanggal, admin, kode, tahap) yang suratnya sudah pernah disubmit -> di-merge ke surat jalan itu (ditandai kuning), bukan surat jalan baru
+      const tgt = out.filter(o => o.gk === gk && !o.pending).sort((a, b) => b.rev - a.rev)[0];
+      if (tgt) { tgt.newIds = rest.map(r => r.id); return }
       const [day, adm, src, th] = gk.split(SEP), rev = (sub[gk] || []).length + 1;
       const d = { gk, rev, day, adm, src, tahap: +th, pending: true, subList: [], keepAll: new Set(), mine: null, ts: Math.min.apply(null, rest.map(r => r.ts)), ids: rest.map(r => r.id) };
       d.dk = dKey(d); out.push(d);
@@ -92,14 +95,20 @@
       l.filter(d => d.pending).sort((a, b) => a.ts - b.ts || (a.adm + a.src).localeCompare(b.adm + b.src)).forEach(d => { d.no = free() });
       l.filter(d => !d.pending && !d.mine).forEach(d => { d.pkNo = free() }); // nomor yang akan dipakai bila akun ini submit surat jalan tersebut
     });
+    out.forEach(d => {
+      if (d.pending) return;
+      const all = rowsOf(d).map(r => r.id); // barang yang belum diproses tiap Picker (pengajuan baru yang termerge)
+      d.subList.forEach(x => { const h = new Set(x.ids || d.ids || []); x.pend = all.filter(i => !h.has(i)) });
+      if (d.subs) { const m = d.mine || {}; d.pr = m.pr || 0; d.prAt = m.prAt; d.pd = m.pd; d.pdAt = m.pdAt; d.pdBy = m.pdBy } // status print di Picker Gudang = status akun ini (sama dengan Gudang Sukses)
+    });
     out.forEach(d => { if (!d.pending) { d.no0 = d.no; d.no = d.mine ? d.mine.no : d.pkNo } }); // tampilan Picker Gudang: nomor milik akun ini
     docs = out;
   }
   // baris barang suatu surat jalan (Ada/Diminta selalu diambil terbaru dari data pengajuan)
   function rowsOf(d) {
     // selalu mengikuti menu Pengajuan: barang yang dihapus di Pengajuan ikut hilang; nama produk, varian, jumlah, Ada, dan pindah admin/kode/tahap ikut berubah
-    const ids = d.items ? d.items.map(it => it.id) : (d.ids || []);
-    const rows = ids.map(id => rmap.get(id)).filter(r => r && gOf(r) === d.gk).map(r => ({ id: r.id, prod: r.prod, vn: r.vn, vc: r.vc, min: r.min, ada: r.ada || 0 }));
+    const ids = (d.items ? d.items.map(it => it.id) : (d.ids || [])).concat(d.newIds || []); // newIds = pengajuan baru yang termerge ke surat jalan ini
+    const rows = [...new Set(ids)].map(id => rmap.get(id)).filter(r => r && gOf(r) === d.gk).map(r => ({ id: r.id, prod: r.prod, vn: r.vn, vc: r.vc, min: r.min, ada: r.ada || 0 }));
     return rows.sort((a, b) => coll.compare(a.prod || '', b.prod || '') || coll.compare(a.vn || '', b.vn || ''));
   }
   const snap = r => ({ id: r.id, prod: r.prod, vn: r.vn, vc: r.vc, min: r.min });
@@ -112,12 +121,12 @@
     return rows.every(r => r.ada >= r.min) ? 'Lengkap' : 'Kurang';
   }
   const prTxt = d => d.pd ? 'Print Done' : d.pr ? 'Sudah di Print' : 'Menunggu di Print';
-  const stText = (d, page, rv) => page === 'pk' ? (d.mine ? (rv || prTxt(d)) : 'Belum disubmit') : d.pending ? 'Menunggu Picker' : (rv || prTxt(d));
-  const stCls = (d, page, rv) => rv ? (rv === 'Lengkap' ? ' lk' : ' kr') : page === 'pk' ? (d.mine ? (d.pr || d.pd ? ' ok' : ' wait') : '') : d.pending ? '' : d.pr || d.pd ? ' ok' : ' wait';
+  const stText = (d, page, rv) => page === 'pk' ? (d.mine ? (d.mine.pend.length ? 'Ada produk baru' : (rv || prTxt(d))) : 'Belum disubmit') : d.pending ? 'Menunggu Picker' : (rv || prTxt(d));
+  const stCls = (d, page, rv) => page === 'pk' && d.mine && d.mine.pend.length ? ' wait' : rv ? (rv === 'Lengkap' ? ' lk' : ' kr') : page === 'pk' ? (d.mine ? (d.mine.pend.length ? ' wait' : d.pr || d.pd ? ' ok' : ' wait') : '') : d.pending ? '' : d.pr || d.pd ? ' ok' : ' wait';
   const pname = x => x.name || x.u;
   // ikon merah "baru": hanya surat jalan hari ini yang belum pernah diklik (dibuka) oleh akun mana pun; status dibaca bersama lewat Firestore (sjs/seen)
-  const sk = d => 'k' + hash(d.dk);
-  const isNew = (page, d) => d.day === dayWIB(Date.now()) && !seen[page][sk(d)] && (page === 'gs' ? !d.pending : !d.mine);
+  const sk = d => 'k' + hash(d.dk + (d.mine && d.mine.pend.length ? '+' + d.mine.pend.join(',') : ''));
+  const isNew = (page, d) => d.day === dayWIB(Date.now()) && !seen[page][sk(d)] && (page === 'gs' ? !d.pending : !d.mine || d.mine.pend.length > 0);
   const newCount = (page, src) => (page === 'gs' ? gsDocs : docs).filter(d => d.src === src && isNew(page, d)).length;
   const nbdHtml = n => n ? `<span class="nbd" title="${n} surat jalan baru">${n > 99 ? '99+' : n}</span>` : '';
   function markSeen(page, key) {
@@ -155,7 +164,7 @@
 
   /* ---------- tampilan ---------- */
   const varCell = r => r.vn ? `<span class="sj-sw" style="background:${esc(r.vc || '#9aa3b2')}"></span>${esc(r.vn)}` : '<span class="sj-none">-</span>';
-  const head = (d, page) => `<div class="sj-hd${d.pd ? ' pdone' : ''}"><div class="sj-t">SURAT JALAN PENGAJUAN BARANG ONLINE</div>
+  const head = (d, page) => `<div class="sj-hd${d.pd && !(page === 'pk' && d.mine && d.mine.pend.length) ? ' pdone' : ''}"><div class="sj-t">SURAT JALAN PENGAJUAN BARANG ONLINE</div>
       <dl><div><dt>No. Surat Jalan</dt><dd>: ${esc(sjNo(d))}</dd></div><div><dt>Nama Admin</dt><dd>: ${esc(d.adm || '-')}</dd></div><div><dt>Kode Barang</dt><dd>: ${esc(d.src)}</dd></div>${page === 'gs' && d.subList.length ? `<div><dt>Picker</dt><dd>: ${d.subList.map(x => `<b>${esc(pname(x))}</b> <small>(submit ${esc(fmt(x.at))} ${hm(x.at)})</small>`).join(', ')}</dd></div>` : ''}</dl>
       <div class="sj-th">Tahap ${d.tahap}</div></div>`;
   const delBtn = d => isBoss() && !(d.subs && !delU(d)) ? `<button type="button" class="btn ghost sj-del" data-sjd="${esc(d.dk)}">🗑 Hapus surat jalan</button>` : '';
@@ -164,19 +173,21 @@
     const rows = rowsOf(d);
     let body, foot = '';
     if (page === 'pk') {
-      const editable = !d.mine, rm = new Set(editable ? rmOf(d) : []), mk = new Set(d.mine ? d.mine.keep : []);
-      const show = editable ? rows : rows.filter(r => mk.has(r.id)), nKeep = rows.filter(r => !rm.has(r.id)).length;
+      const add = new Set(d.mine ? d.mine.pend : []), newS = new Set(d.newIds || []), editable = !d.mine || add.size > 0, mk = new Set(d.mine ? d.mine.keep : []);
+      const rm = new Set(editable ? rmOf(d).filter(i => !d.mine || add.has(i)) : []), old = r => !!d.mine && !add.has(r.id); // old = barang yang sudah Anda proses sebelumnya
+      const show = editable ? rows : rows.filter(r => mk.has(r.id)), nKeep = rows.filter(r => !rm.has(r.id) && !old(r)).length;
       const others = d.subList.filter(x => x.u !== uname()).map(pname);
       body = `<thead><tr><th>No.</th><th>Produk</th><th>Varian</th><th>Ada/Diminta</th>${editable ? '<th class="sj-x"></th>' : ''}</tr></thead><tbody>` +
-        show.map((r, i) => `<tr class="${rm.has(r.id) ? 'sj-gray' : ''}"><td>${i + 1}</td><td>${esc(r.prod)}${(() => { const o = d.subList.filter(x => x.u !== uname() && !(x.keep || []).includes(r.id)); return o.length ? `<small class="sj-rmby">✕ disilang oleh ${esc(o.map(pname).join(', '))}</small>` : '' })()}</td><td>${varCell(r)}</td><td><span class="sj-blank"></span> / ${NF(r.min)}</td>${editable ? `<td class="sj-x">${rm.has(r.id)
+        show.map((r, i) => `<tr class="${rm.has(r.id) || (old(r) && !mk.has(r.id)) ? 'sj-gray' : ''}${newS.has(r.id) || add.has(r.id) ? ' sj-new' : ''}"><td>${i + 1}</td><td>${esc(r.prod)}${(() => { const o = d.subList.filter(x => x.u !== uname() && !(x.keep || []).includes(r.id)); return o.length ? `<small class="sj-rmby">✕ disilang oleh ${esc(o.map(pname).join(', '))}</small>` : '' })()}</td><td>${varCell(r)}</td><td><span class="sj-blank"></span> / ${NF(r.min)}</td>${editable ? `<td class="sj-x">${old(r) ? '' : rm.has(r.id)
           ? `<button type="button" class="sj-vb" data-sjv="${esc(d.dk)}" data-id="${esc(r.id)}" title="Kembalikan barang ini" aria-label="Kembalikan barang ini">✓</button>`
           : `<button type="button" class="sj-xb" data-sjx="${esc(d.dk)}" data-id="${esc(r.id)}" title="Hilangkan dari daftar" aria-label="Hilangkan dari daftar">✕</button>`}</td>` : ''}</tr>`).join('') + '</tbody>';
-      const oi = others.length ? `Sudah disubmit oleh ${esc(others.join(', '))}; silang mereka tampil di sini, Anda bebas membatalkan / menambah. Hasil Anda masuk Gudang Sukses terpisah atas nama akun Anda. ` : '';
-      if (editable) foot = `<div class="sj-ft">${rm.size ? `<button type="button" class="lnk" data-sjrs="${esc(d.dk)}">Batalkan semua silang (${rm.size})</button>` : (oi ? `<span class="sj-info">${oi}</span>` : '<span></span>')}<span class="sj-bt">${delBtn(d)}<button type="button" class="btn" data-sjsub="${esc(d.dk)}"${nKeep ? '' : ' disabled'}>Submit</button></span></div>`;
+      const ni = add.size ? `Ada ${add.size} produk baru (kuning) yang masuk dari menu Pengajuan dan sudah digabung ke surat jalan ini. Cek lalu Submit lagi. ` : newS.size ? `Produk berwarna kuning = pengajuan baru yang baru digabung. ` : '';
+      const oi = ni + (others.length && !add.size ? `Sudah disubmit oleh ${esc(others.join(', '))}; silang mereka tampil di sini, Anda bebas membatalkan / menambah. Hasil Anda masuk Gudang Sukses terpisah atas nama akun Anda. ` : '');
+      if (editable) foot = `<div class="sj-ft">${rm.size ? `<button type="button" class="lnk" data-sjrs="${esc(d.dk)}">Batalkan semua silang (${rm.size})</button>` : (oi ? `<span class="sj-info">${oi}</span>` : '<span></span>')}<span class="sj-bt">${delBtn(d)}<button type="button" class="btn" data-sjsub="${esc(d.dk)}"${nKeep || d.mine ? '' : ' disabled'}>${d.mine ? 'Submit produk baru' : 'Submit'}</button></span></div>`;
       else foot = `<div class="sj-ft"><span class="sj-info">Anda submit ${esc(fmt(d.mine.at))} ${hm(d.mine.at)}. ${oi}Cetak di menu Gudang Sukses.</span><span class="sj-bt">${delBtn(d)}</span></div>`;
     } else {
       body = `<thead><tr><th>No.</th><th>Produk</th><th>Varian</th><th>Ada/Diminta</th><th class="sj-qc"></th></tr></thead><tbody>` +
-        rows.map((r, i) => {
+        rows.filter(r => !d.hid || d.hid.has(r.id)).map((r, i) => {
           const ks = d.subList.filter(x => (x.keep || []).includes(r.id)), q = d.dk + '|' + r.id, rmv = d.subList.filter(x => !(x.keep || []).includes(r.id));
           const hit = flt.q && ((r.prod || '') + ' ' + (r.vn || '')).toLowerCase().includes(flt.q.toLowerCase());
           return `<tr class="${!d.pending && !d.keepAll.has(r.id) ? 'sj-gray' : ''}${hit ? ' sj-hit' : ''}"><td>${i + 1}</td><td>${esc(r.prod)}${rmv.length ? `<small class="sj-rmby">✕ dihilangkan oleh ${esc(rmv.map(pname).join(', '))}</small>` : ''}</td><td>${varCell(r)}</td><td>${NF(r.ada)}/${NF(r.min)}</td><td class="sj-qc">${ks.length > 1 ? `<button type="button" class="sj-q${openQ[q] ? ' on' : ''}" data-sjq="${esc(q)}" title="Siapa saja Picker yang submit barang ini?" aria-label="Lihat Picker yang submit barang ini">?</button>` : ''}</td></tr>`
@@ -207,7 +218,7 @@
     const sec = $('#' + page); if (!sec) return;
     start(); build();
     const isGs = page === 'gs'; let list = docs;
-    if (isGs) { gsDocs = []; docs.forEach(d => { if (d.pending) gsDocs.push(d); else d.subList.forEach(x => gsDocs.push(Object.assign({}, d, { subList: [x], keepAll: new Set(x.keep || []), pu: x.u, legacy: !d.subs, pr: d.subs ? x.pr : d.pr, prAt: d.subs ? x.prAt : d.prAt, pd: d.subs ? x.pd : d.pd, pdAt: d.subs ? x.pdAt : d.pdAt, pdBy: d.subs ? x.pdBy : d.pdBy, dk: d.dk + '|' + x.u, no: x.no }))) }); list = gsDocs }
+    if (isGs) { gsDocs = []; docs.forEach(d => { if (d.pending) gsDocs.push(d); else d.subList.forEach(x => gsDocs.push(Object.assign({}, d, { subList: [x], keepAll: new Set(x.keep || []), pu: x.u, legacy: !d.subs, pr: d.subs ? x.pr : d.pr, prAt: d.subs ? x.prAt : d.prAt, pd: d.subs ? x.pd : d.pd, pdAt: d.subs ? x.pdAt : d.pdAt, pdBy: d.subs ? x.pdBy : d.pdBy, dk: d.dk + '|' + x.u, no: x.no, hid: new Set(x.ids || d.ids || []) }))) }); list = gsDocs }
     if (isGs) {
       fillSel('gsAdm', [...new Set(gsDocs.map(d => d.adm).filter(Boolean))].sort((x, y) => coll.compare(x, y)), 'Semua admin', 'adm');
       fillSel('gsTh', [...new Set(gsDocs.map(d => String(d.tahap)))].sort((x, y) => x - y), 'Semua tahap', 'th');
@@ -248,14 +259,26 @@
   /* ---------- aksi ---------- */
   const find = dk => docs.find(d => d.dk === dk) || gsDocs.find(d => d.dk === dk);
   function submit(dk) {
-    const d = find(dk); if (!d || d.mine || !me) return;
-    const u = uname(), rm = new Set(rmOf(d)), rows = rowsOf(d), keep = rows.filter(r => !rm.has(r.id)).map(r => r.id);
+    const d = find(dk); if (!d || !me) return;
+    const add = d.mine ? d.mine.pend : null; if (d.mine && !add.length) return; // sudah disubmit & tidak ada produk baru
+    const u = uname(), rows = rowsOf(d), allIds = rows.map(r => r.id), now = Date.now();
+    const rm = new Set(rmOf(d).filter(i => !d.mine || add.includes(i)));
+    const keep = d.mine ? [...new Set(d.mine.keep.concat(add.filter(i => !rm.has(i))))].filter(i => allIds.includes(i)) : rows.filter(r => !rm.has(r.id)).map(r => r.id);
     if (!keep.length) return msg('#pkMsg', 'Tidak ada barang tersisa untuk disubmit.');
-    const sub = { name: me.name || u, keep, at: Date.now(), no: d.no, deleted: false }, id = docId(d);
-    const p = d.id ? { id, subs: { [u]: sub } } // surat jalan sudah ada (disubmit Picker lain): hanya tambah hasil akun ini
-      : { id, gk: d.gk, rev: d.rev, no: d.no, day: d.day, adm: d.adm, src: d.src, tahap: d.tahap, ts: d.ts, ids: rows.map(r => r.id), items: rows.map(snap), subs: { [u]: sub } };
+    const id = docId(d); let p;
+    if (d.mine) p = { id, subs: { [u]: { keep, ids: allIds, upAt: now, pr: 0, pd: false, pdAt: 0, deleted: false } } }; // submit tambahan: status print kembali ke "Menunggu di Print" karena ada produk baru
+    else {
+      const sub = { name: me.name || u, keep, ids: allIds, at: now, no: d.no, deleted: false };
+      p = d.id ? { id, subs: { [u]: sub } } // surat jalan sudah ada (disubmit Picker lain): hanya tambah hasil akun ini
+        : { id, gk: d.gk, rev: d.rev, no: d.no, day: d.day, adm: d.adm, src: d.src, tahap: d.tahap, ts: d.ts, ids: allIds, items: rows.map(snap), subs: { [u]: sub } };
+    }
+    if (d.id && (d.newIds || []).length) { // pengajuan baru ikut masuk ke surat jalan; Picker lain yang datanya belum bercatat daftar barangnya dicatat dulu agar produk baru tetap berstatus baru bagi mereka
+      const old = d.items ? d.items.map(it => it.id) : (d.ids || []);
+      (d.subAll || []).forEach(x => { if (x.u !== u && !x.ids) p.subs[x.u] = { ids: old } });
+      p.ids = allIds; p.items = rows.map(snap);
+    }
     setDraft(dk, null);
-    patch([p]).then(() => msg('#pkMsg', sjNo(d) + ' berhasil disubmit. Status: Menunggu di Print (cetak di menu Gudang Sukses).', true))
+    patch([p]).then(() => msg('#pkMsg', sjNo(d) + (d.mine ? ' diperbarui dengan produk baru.' : ' berhasil disubmit.') + ' Status: Menunggu di Print (cetak di menu Gudang Sukses).', true))
       .catch(() => msg('#pkMsg', 'Gagal menyimpan. Periksa koneksi lalu submit lagi.'));
     render('pk');
   }

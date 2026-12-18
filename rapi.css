@@ -172,3 +172,8 @@
 /* ikon merah jumlah surat jalan baru (Picker Gudang) */
 .nbd{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;margin-left:6px;border-radius:99px;background:#e53935;color:#fff;font-size:11px;font-weight:800;line-height:1;vertical-align:middle;box-shadow:0 0 0 2px rgba(255,255,255,.85)}
 .cftab span.nbd,.cftab.on span.nbd{margin-left:6px;color:#fff;background:#e53935;font-size:11px}
+
+/* produk baru yang termerge ke surat jalan (belum diproses Picker) */
+.sj-new td{background:#fff3a8;color:#4a3b00}
+.sj-new td:first-child{box-shadow:inset 4px 0 0 #f2b600}
+.sj-gray.sj-new td{background:rgba(120,130,145,.28);color:var(--mute)}
