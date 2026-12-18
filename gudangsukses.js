@@ -11,7 +11,7 @@
 (function () {
   const ORDER = ['Kode A', 'Kode B', 'Kode AG', 'Aling', 'Kode BG'];
   const LK = 'pp_sjs', DK = 'pp_pkdraft2', SEP = '\t';
-  let sjs = [], started = false, docs = [], gsDocs = [], draft = store.get(DK, {}), openD = {}, openQ = {};
+  let sjs = [], seen = { pk: {}, gs: {} }, started = false, docs = [], gsDocs = [], draft = store.get(DK, {}), openD = {}, openQ = {};
   const view = { gs: [], pk: [] }; // surat jalan yang sedang tampil (untuk "Hapus semua")
   const tab = { gs: ORDER[0], pk: ORDER[0] }, seg = { gs: 'today', pk: 'today' }; // seg: Hari Ini / Tanggal Lain
   const flt = { q: '', from: '', to: '', adm: '', th: '' }; // filter khusus Gudang Sukses
@@ -32,8 +32,8 @@
 
   function start() {
     if (started) return; started = true;
-    if (!db) { sjs = store.get(LK, []); return }
-    db.collection('sjs').onSnapshot(s => { sjs = s.docs.map(d => d.data()); if (window.refreshSoon) refreshSoon() },
+    if (!db) { sjs = store.get(LK, []); seen = Object.assign({ pk: {}, gs: {} }, store.get('pp_sjseen', {})); return }
+    db.collection('sjs').onSnapshot(s => { const sd = s.docs.find(d => d.id === 'seen'); if (sd) seen = Object.assign({ pk: {}, gs: {} }, sd.data()); sjs = s.docs.filter(d => d.id !== 'seen').map(d => d.data()); if (window.refreshSoon) refreshSoon() },
       e => console.warn('sjs', e.code || e.message));
   }
   // tulis sebagian field (merge) ke satu atau beberapa surat jalan; subs (hasil tiap Picker) digabung, tidak saling menimpa
@@ -108,6 +108,16 @@
   const stText = (d, page, rv) => page === 'pk' ? (d.mine ? (rv || prTxt(d)) : 'Belum disubmit') : d.pending ? 'Menunggu Picker' : (rv || prTxt(d));
   const stCls = (d, page, rv) => rv ? (rv === 'Lengkap' ? ' lk' : ' kr') : page === 'pk' ? (d.mine ? (d.pr || d.pd ? ' ok' : ' wait') : '') : d.pending ? '' : d.pr || d.pd ? ' ok' : ' wait';
   const pname = x => x.name || x.u;
+  // ikon merah "baru": hanya surat jalan hari ini yang belum pernah diklik (dibuka) oleh akun mana pun; status dibaca bersama lewat Firestore (sjs/seen)
+  const sk = d => 'k' + hash(d.dk);
+  const isNew = (page, d) => d.day === dayWIB(Date.now()) && !seen[page][sk(d)] && (page === 'gs' ? !d.pending : !d.mine);
+  const newCount = (page, src) => (page === 'gs' ? gsDocs : docs).filter(d => d.src === src && isNew(page, d)).length;
+  const nbdHtml = n => n ? `<span class="nbd" title="${n} surat jalan baru">${n > 99 ? '99+' : n}</span>` : '';
+  function markSeen(page, key) {
+    if (!key || seen[page][key]) return; const ts = Date.now(); seen[page][key] = ts;
+    if (db) db.collection('sjs').doc('seen').set({ [page]: { [key]: ts } }, { merge: true }).catch(() => { }); else store.set('pp_sjseen', seen);
+    $$('#' + page + 'Tabs .cftab').forEach(b => { const o = b.querySelector('.nbd'); if (o) o.remove(); b.insertAdjacentHTML('beforeend', nbdHtml(newCount(page, b.dataset.sjt))) }); // ikon langsung diperbarui tanpa menggambar ulang daftar
+  }
 
   /* ---------- surat jalan terhapus (khusus Owner / Developer): bisa dipulihkan ---------- */
   const delNo = s => s.day ? sjNo(Object.assign({}, s, { tahap: s.tahap || 1, no: s.no || 0 })).replace(/-000$/, '') : s.id;
@@ -163,7 +173,7 @@
         : `<div class="sj-ft"><span class="sj-info">${d.pr ? 'Dicetak ' + d.pr + '×, terakhir ' + esc(fmt(d.prAt)) + ' ' + hm(d.prAt) + '. ' : ''}${d.pd ? 'Print Done (fisik) oleh ' + esc(d.pdBy || '-') + ', ' + esc(fmt(d.pdAt)) + ' ' + hm(d.pdAt) + '. ' : ''}Baris abu-abu = barang yang disilang (X) oleh Picker ini, tetap tampil di sini tapi tidak ikut dicetak.</span><span class="sj-bt">${delBtn(d)}<button type="button" class="btn" data-sjpr="${esc(d.dk)}">🖨 ${d.pr ? 'Print Ulang' : 'Print'} (A4)</button><button type="button" class="btn sj-pd${d.pd ? ' on' : ''}" data-sjpd="${esc(d.dk)}" title="${d.pd ? 'Klik untuk membatalkan tanda Print Done' : 'Tandai: surat jalan sudah dicetak dan sudah berbentuk fisik'}">${d.pd ? '✓ Print Done' : 'Print Done'}</button></span></div>`;
     }
     const rv = recvOf(d, page), k = page + d.dk, op = k in openD ? openD[k] : (page === 'pk' ? !d.mine : d.pending) || d.day === dayWIB(Date.now());
-    return `<details class="sj" data-sk="${esc(k)}"${op ? ' open' : ''}><summary><b>${esc(sjNo(d))}</b><span>${esc(d.adm || '-')} · Tahap ${d.tahap}</span>${page === 'gs' && d.subList.length ? `<span class="sj-pk">👤 ${esc(d.subList.map(pname).join(', '))}</span>` : ''}<span class="tag sjst${stCls(d, page, rv)}">${stText(d, page, rv)}</span></summary>
+    return `<details class="sj" data-sk="${esc(k)}" data-sjk="${sk(d)}"${op ? ' open' : ''}><summary><b>${esc(sjNo(d))}</b><span>${esc(d.adm || '-')} · Tahap ${d.tahap}</span>${page === 'gs' && d.subList.length ? `<span class="sj-pk">👤 ${esc(d.subList.map(pname).join(', '))}</span>` : ''}<span class="tag sjst${stCls(d, page, rv)}">${stText(d, page, rv)}</span></summary>
       <div class="sj-doc">${head(d, page)}<div class="tw"><table>${body}</table></div>${foot}</div></details>`;
   }
 
@@ -193,9 +203,9 @@
     }
     $('#' + page + 'Tabs').innerHTML = ORDER.map(s => {
       const n = list.filter(d => d.src === s && (isGs || !d.mine)).length;
-      // ikon merah = surat jalan baru per Kode Barang. Picker Gudang: belum disubmit akun ini. Gudang Sukses: sudah disubmit Picker tapi belum pernah di-print
-      const nw = isGs ? gsDocs.filter(d => d.src === s && !d.pending && !d.pr && !d.pd).length : n;
-      return `<button type="button" class="cftab${tab[page] === s ? ' on' : ''}" data-sjt="${esc(s)}">${esc(s)}${isGs ? `<span>${n}</span>` : ''}${nw ? `<span class="nbd" title="${nw} surat jalan baru">${nw > 99 ? '99+' : nw}</span>` : ''}</button>`;
+      // ikon merah = surat jalan baru HARI INI per Kode Barang yang belum pernah diklik. Picker Gudang: belum disubmit. Gudang Sukses: sudah disubmit Picker
+      const nw = newCount(page, s);
+      return `<button type="button" class="cftab${tab[page] === s ? ' on' : ''}" data-sjt="${esc(s)}">${esc(s)}${isGs ? `<span>${n}</span>` : ''}${nbdHtml(nw)}</button>`;
     }).join('');
     const today = dayWIB(Date.now()), mine = list.filter(d => d.src === tab[page]);
     const tdy = mine.filter(d => d.day === today).sort((a, b) => a.tahap - b.tahap || a.no - b.no);
@@ -311,6 +321,7 @@
     const sec = $('#' + page); if (!sec) return;
     sec.addEventListener('toggle', e => { const k = e.target.dataset && e.target.dataset.sk; if (k) openD[k] = e.target.open }, true);
     sec.addEventListener('click', e => {
+      const sm = e.target.closest('details.sj > summary'); if (sm) markSeen(page, sm.parentElement.dataset.sjk); // klik file -> ikon merahnya berkurang
       const t = e.target.closest('[data-sjt]'); if (t) { tab[page] = t.dataset.sjt; render(page); return }
       const sg = e.target.closest('[data-sjg]'); if (sg) { seg[page] = sg.dataset.sjg; render(page); return }
       const x = e.target.closest('[data-sjx]');
