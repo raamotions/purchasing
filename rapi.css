@@ -179,3 +179,9 @@
 .sj-gray.sj-new td{background:rgba(120,130,145,.28);color:var(--mute)}
 
 .igprint{background:var(--pri);color:#fff}.igprint.sent{background:#e1f4ea;color:var(--ok);border:1px solid #b6dfc7}
+
+/* tombol Print (A4) & Print Done di head surat jalan, di samping status Lengkap / Kurang */
+details.sj>summary{flex-wrap:wrap}
+.sj-sbt{display:inline-flex;gap:6px;flex-wrap:wrap;align-items:center}
+.sj-sbt .btn{width:auto;margin:0;white-space:nowrap}
+@media(max-width:700px){.sj-sbt{width:100%;justify-content:flex-end}.sj-sbt .btn{flex:1}}

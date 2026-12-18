@@ -118,6 +118,6 @@
 
   /* ---------- sambungan ke go() ---------- */
   const _go = window.go;
-  window.go = function (t) { _go(t); if (t === 'pf') { if (!$('#pfAcc')) build(); renderAcc(true) } };
+  window.go = function (t, a) { _go(t, a); if (t === 'pf') { if (!$('#pfAcc')) build(); renderAcc(true) } };
   paintWho();
 })();

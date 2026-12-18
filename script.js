@@ -297,8 +297,14 @@ const PAGE_DATA = { scn: ['scans'], sc: ['scans'], cf: ['codfail'], hg: ['hitrec
 
 /* ---------- menu & hamburger ---------- */
 const TT = { gs: ['Gudang Sukses', 'Surat jalan pengajuan barang online per kode asal, siap di-print (A4)'], pk: ['Picker Gudang', 'Hilangkan barang yang tidak ada dari daftar, lalu Submit'], hg: ['Hitungan', 'Hitung harga jual per marketplace (Tiktok & Shopee)'], cf: ['COD Gagal', 'Scan retur COD gagal dan cocokkan dengan manifest ekspedisi'], pg: ['Pengajuan', 'Hari ini tampil di atas; hari sebelumnya masuk riwayat per bulan (ganti hari pukul 00.00 WIB)'], in: ['Input Barang Masuk', 'Catat barang yang diterima berdasarkan pengajuan'], pu: ['Purchase', 'Riwayat penerimaan barang'], rt: ['Input Retur', 'Form retur / pengembalian barang'], bd: ['Laporan Retur', 'Hasil input retur marketplace, bisa diedit'], rw: ['Riwayat', 'Riwayat edit & hapus; data lama bisa dipulihkan'], ow: ['Dashboard Khusus', 'Kontrol admin & analisa pemasaran (khusus pemilik)'], dl: ['Download', 'Riwayat export Excel / PDF, bisa difilter dan diexport gabungan'], pr: ['Database Produk', 'Input produk satuan / massal (SKU, varian, Barcode & QR) dan stok produk'], gd: ['Barang Gudang', 'Cek barang retur / cancel yang tersedia sebelum mengajukan lagi'], br: ['Barang Retur', 'Input barang retur; otomatis masuk ke Barang Gudang'], scn: ['Scan', 'Scan Barcode / QR lewat kamera; hasil masuk ke Data Scanner dan hanya terlihat oleh akun yang men-scan'], sc: ['Data Scanner', 'Upload data scan dari Excel (ekspedisi, resi, jam scan, PIC); hari ini tampil di atas, sebelumnya masuk riwayat'], dj: ['Data Penjualan', 'Upload data BigSeller (resi, produk, variasi, jumlah, jasa kirim, marketplace, toko); hanya Owner & Admin'] };
-function go(t) {
-  if (!can(t)) { t = firstPage(); if (!t) return }
+// menu terakhir yang dibuka disimpan per tab browser, supaya refresh halaman tidak kembali ke menu awal
+const PGK = 'pp_lastpage';
+const pageSave = t => { try { if (t && t !== 'ow' && me) sessionStorage.setItem(PGK, JSON.stringify({ u: me.username, t })) } catch (e) { } };
+const pageSaved = () => { try { const v = JSON.parse(sessionStorage.getItem(PGK) || 'null'); return v && me && v.u === me.username && TT[v.t] && can(v.t) ? v.t : '' } catch (e) { return '' } };
+let PGAUTO = false; // true = menu yang tampil hanya pilihan otomatis (bukan pilihan pengguna)
+function go(t, auto) {
+  if (!can(t)) { t = firstPage(); if (!t) return; auto = true }
+  PGAUTO = !!auto; if (!auto) pageSave(t);
   if (PAGE_DATA[t]) lazyEnsure(...PAGE_DATA[t]); // data menu ini baru dibaca saat menunya dibuka
   $$('nav button[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === t));
   $$('.ng').forEach(g => { g.classList.remove('open'); g.firstElementChild.classList.toggle('on', g.dataset.p.split(',').includes(t)) });
@@ -321,6 +327,7 @@ function go(t) {
   if (t === 'pg') renderReqs();
   if (t === 'in') refreshBlocks();
   if (t === 'dj' && window.renderDj) renderDj();
+  if ((t === 'gs' || t === 'pk') && window.sjCloseAll) sjCloseAll(t); // membuka menu: semua surat jalan tertutup
   if (t === 'gs' && window.renderGs) renderGs();
   if (t === 'pk' && window.renderPk) renderPk();
 }
@@ -1737,7 +1744,7 @@ function renderRw() {
 function applyDocs(docs) { // kembalikan tiap dokumen ke kondisi "sebelum"
   const ops = [];
   docs.forEach(d => {
-    if (d.c === 'sjs') { if (!d.b && d.a) return; if (d.b && window.sjRestore) window.sjRestore(d.b.id, d.b.u); return } // surat jalan (Gudang Sukses / Picker): dipulihkan lewat gudangsukses.js
+    if (d.c === 'sjs') { if (!d.b && d.a) return; if (d.b && window.sjRestore) window.sjRestore(d.b.id, d.b.u, d.b.ids); return } // surat jalan (Gudang Sukses / Picker): dipulihkan lewat gudangsukses.js
     const arr = d.c === 'requests' ? reqs : d.c === 'records' ? records : d.c === 'downloads' ? downloads : d.c === 'returns' ? returns : d.c === 'pstock' ? pstock : d.c === 'rgoods' ? rgoods : null; if (!arr) return;
     if (!d.b) { if (d.a) { const j = arr.findIndex(x => x.id === d.a.id); if (j >= 0) arr.splice(j, 1); ops.push([d.c, 'del', d.a.id]) } return } // data yang dibuat oleh perubahan itu dibatalkan
     const i = arr.findIndex(x => x.id === d.b.id), o = cl(d.b);
@@ -3279,7 +3286,8 @@ function applyRole() {
   $('#lockBtn').style.display = can('ow') ? '' : 'none';
   renderWho(); renderNotif();
   const cur = ($('.sec.on') || {}).id;
-  if (!cur || !can(cur)) { const f = firstPage(); if (f) go(f); else { $$('.sec').forEach(x => x.classList.remove('on')); $('#pt').textContent = 'Tidak ada akses'; $('#ps').textContent = 'Role kamu belum diberi halaman. Hubungi pemilik.' } }
+  if (!cur || PGAUTO) { const sv = pageSaved(); if (sv && sv !== cur) { go(sv); return } } // refresh: kembali ke menu yang sedang dibuka
+  if (!cur || !can(cur)) { const f = firstPage(); if (f) go(f, true); else { $$('.sec').forEach(x => x.classList.remove('on')); $('#pt').textContent = 'Tidak ada akses'; $('#ps').textContent = 'Role kamu belum diberi halaman. Hubungi pemilik.' } }
 }
 
 const authMsg = (t, ok) => msg('#aMsg', t, ok);
