@@ -589,7 +589,7 @@ const pgTbl = list => { // satu hari -> grup per tahap + asal barang; tiap grup 
     return `<details class="gp" data-k="${esc(kk)}" ${openState[kk] ? 'open' : ''}><summary>
       <span class="gi"><span class="gn"><b>Pengajuan</b> <span class="gjm">${R.txt}</span></span><small class="gtm gdt">${igLong(L[0].ts)}</small>
         <span class="gt">${L[0].tahap ? '<span class="tag">' + thLbl(L[0].tahap) + '</span>' : ''}<span class="tag">${esc(L[0].src)}</span><span class="tag">${L.length} barang · ${NF(sumK2(L, r => r.min))} pcs</span><span class="tag">${esc(admList(L).join(', ') || '-')}</span><span class="tag ${st === 'Selesai' ? 'in' : 'out'}">${st}</span></span></span>
-      <span class="ga"><button class="btn ghost sm" data-igxls="${esc(k)}" type="button" title="Download grup ini sebagai Excel">Download Excel</button><button class="btn ghost sm" data-igpdf="${esc(k)}" type="button" title="Download grup ini sebagai PDF">Download PDF</button><button class="btn ghost sm" data-igedit="${esc(k)}" type="button">Edit</button></span></summary>
+      <span class="ga">${(() => { const sd = window.sjSent && sjSent(L[0]); return `<button class="btn sm igprint${sd ? ' sent' : ''}" data-igprint="${esc(k)}" type="button" title="${sd ? 'Sudah terkirim ke Picker Gudang; barang susulan otomatis ikut masuk' : 'Kirim grup ini ke Picker Gudang untuk di-print sekaligus'}">${sd ? '✓ Terkirim' : 'Print'}</button>` })()}<button class="btn ghost sm" data-igxls="${esc(k)}" type="button" title="Download grup ini sebagai Excel">Download Excel</button><button class="btn ghost sm" data-igpdf="${esc(k)}" type="button" title="Download grup ini sebagai PDF">Download PDF</button><button class="btn ghost sm" data-igedit="${esc(k)}" type="button">Edit</button></span></summary>
       <div class="gpb"><div class="tw"><table><thead><tr><th>No</th><th>Tanggal</th><th>SKU</th><th>Produk</th><th>Varian</th><th>Ada / Diminta</th><th>Asal</th><th>Pengajuan</th><th>Admin</th><th>Status</th><th></th></tr></thead><tbody>${L.map(pgRow).join('')}</tbody>${pgFoot(L)}</table></div></div></details>`;
   }).join('');
 };
@@ -610,6 +610,10 @@ function renderReqs() { // hari ini tampil di atas; hari-hari sebelumnya otomati
 }
 $('#pgGrp').addEventListener('click', e => { if (e.target.closest('button')) return; const s = e.target.closest('summary'); if (s) { const d = s.parentElement; openState[d.dataset.k] = !d.open } });
 $('#pgGrp').onclick = e => {
+  const pb = e.target.closest('[data-igprint]');
+  if (pb) { const L = igItems(pb.dataset.igprint); if (!L.length || !window.sjSend) return;
+    if (sjSent(L[0])) return toast('Grup ini sudah terkirim ke Picker Gudang. Barang susulan otomatis ikut masuk (berwarna kuning).');
+    sjSend(L[0]); toast('Terkirim ke Picker Gudang: ' + L[0].src + ' · ' + (L[0].tahap ? thLbl(L[0].tahap) : 'tanpa tahap') + ' · ' + L.length + ' barang'); renderReqs(); return }
   const gb = e.target.closest('[data-igxls],[data-igpdf],[data-igedit]');
   if (gb) return gb.dataset.igxls ? igExcel(gb.dataset.igxls) : gb.dataset.igpdf ? igPdf(gb.dataset.igpdf) : openIgEdit(gb.dataset.igedit);
   const hb = e.target.closest('[data-hist]');

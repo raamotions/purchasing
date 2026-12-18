@@ -177,3 +177,5 @@
 .sj-new td{background:#fff3a8;color:#4a3b00}
 .sj-new td:first-child{box-shadow:inset 4px 0 0 #f2b600}
 .sj-gray.sj-new td{background:rgba(120,130,145,.28);color:var(--mute)}
+
+.igprint{background:var(--pri);color:#fff}.igprint.sent{background:#e1f4ea;color:var(--ok);border:1px solid #b6dfc7}
