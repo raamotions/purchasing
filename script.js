@@ -301,10 +301,11 @@ const TT = { gs: ['Gudang Sukses', 'Surat jalan pengajuan barang online per kode
 const PGK = 'pp_lastpage';
 const pageSave = t => { try { if (t && t !== 'ow' && me) sessionStorage.setItem(PGK, JSON.stringify({ u: me.username, t })) } catch (e) { } };
 const pageSaved = () => { try { const v = JSON.parse(sessionStorage.getItem(PGK) || 'null'); return v && me && v.u === me.username && TT[v.t] && can(v.t) ? v.t : '' } catch (e) { return '' } };
+let PGBOOT = true; // true = halaman baru dibuka / di-refresh dan menu terakhir belum dipulihkan (index.html selalu memulai dari Pengajuan)
 let PGAUTO = false; // true = menu yang tampil hanya pilihan otomatis (bukan pilihan pengguna)
 function go(t, auto) {
   if (!can(t)) { t = firstPage(); if (!t) return; auto = true }
-  PGAUTO = !!auto; if (!auto) pageSave(t);
+  PGAUTO = !!auto; if (!auto) { PGBOOT = false; pageSave(t) }
   if (PAGE_DATA[t]) lazyEnsure(...PAGE_DATA[t]); // data menu ini baru dibaca saat menunya dibuka
   $$('nav button[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === t));
   $$('.ng').forEach(g => { g.classList.remove('open'); g.firstElementChild.classList.toggle('on', g.dataset.p.split(',').includes(t)) });
@@ -3286,7 +3287,7 @@ function applyRole() {
   $('#lockBtn').style.display = can('ow') ? '' : 'none';
   renderWho(); renderNotif();
   const cur = ($('.sec.on') || {}).id;
-  if (!cur || PGAUTO) { const sv = pageSaved(); if (sv && sv !== cur) { go(sv); return } } // refresh: kembali ke menu yang sedang dibuka
+  if (!cur || PGAUTO || PGBOOT) { const sv = pageSaved(); if (sv) { PGBOOT = false; if (sv !== cur) { go(sv); return } } } // refresh: kembali ke menu yang sedang dibuka
   if (!cur || !can(cur)) { const f = firstPage(); if (f) go(f, true); else { $$('.sec').forEach(x => x.classList.remove('on')); $('#pt').textContent = 'Tidak ada akses'; $('#ps').textContent = 'Role kamu belum diberi halaman. Hubungi pemilik.' } }
 }
 
