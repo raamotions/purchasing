@@ -17,7 +17,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%F0%9F%9B%8D%EF%B8%8F%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css?v=78">
 <link rel="stylesheet" href="theme.css?v=3">
-<link rel="stylesheet" href="rapi.css?v=11">
+<link rel="stylesheet" href="rapi.css?v=12">
 <script>try{var _t=localStorage.getItem("ui_theme");if(_t)document.documentElement.setAttribute("data-theme",_t);document.documentElement.setAttribute("data-anim",localStorage.getItem("ui_anim")==="0"?"off":"on")}catch(e){}</script>
 </head>
 <body>
@@ -588,11 +588,11 @@
   <section class="sec" id="gs">
     <div class="card">
       <h3>Gudang Sukses</h3>
-      <p class="hint">Surat jalan dari menu Pengajuan, dikelompokkan per kode asal barang. Setelah Picker Gudang submit, tombol Print (A4) muncul. Baris abu-abu = barang yang tidak ada di hasil Picker. Status: Menunggu Picker → Menunggu di Print → Sudah di Print → <b>Lengkap</b> / <b>Kurang</b> (otomatis setelah barangnya diinput di menu Purchase). Owner bisa memulihkan surat jalan yang terhapus lewat panel di bagian bawah.</p>
+      <p class="hint">Surat jalan dari menu Pengajuan, dikelompokkan per kode asal barang. Setelah Picker Gudang submit, tombol Print (A4) muncul. Baris abu-abu = barang yang tidak ada di hasil Picker. Status: Menunggu Picker → Menunggu di Print → Sudah di Print → <b>Print Done</b> (surat jalan fisik sudah ada; header jadi hijau, terlihat semua akun) → <b>Lengkap</b> / <b>Kurang</b> (otomatis setelah barangnya diinput di menu Purchase). Owner bisa memulihkan surat jalan yang terhapus lewat panel di bagian bawah.</p>
       <div class="sj-flt" id="gsFlt">
         <label class="sj-f wide">Cari produk<input id="gsQ" type="search" placeholder="Nama produk atau varian" autocomplete="off"></label>
-        <label class="sj-f">Dari (tanggal &amp; jam)<input id="gsFrom" type="datetime-local"></label>
-        <label class="sj-f">Sampai (tanggal &amp; jam)<input id="gsTo" type="datetime-local"></label>
+        <div class="sj-f">Dari (tanggal &amp; jam)<div class="dt"><input type="date" id="gsFromD"><input class="tm24" id="gsFromT" placeholder="HH:MM" inputmode="numeric" maxlength="5" autocomplete="off" title="Format 24 jam, mis. 14:30"></div></div>
+        <div class="sj-f">Sampai (tanggal &amp; jam)<div class="dt"><input type="date" id="gsToD"><input class="tm24" id="gsToT" placeholder="HH:MM" inputmode="numeric" maxlength="5" autocomplete="off" title="Format 24 jam, mis. 14:30"></div></div>
         <label class="sj-f">Nama admin<select id="gsAdm"><option value="">Semua admin</option></select></label>
         <label class="sj-f">Tahap<select id="gsTh"><option value="">Semua tahap</option></select></label>
         <button type="button" class="btn ghost sj-rs" id="gsReset">Reset filter</button>
@@ -994,7 +994,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="script.js?v=116"></script>
 <script src="cod.js?v=40"></script>
-<script src="gudangsukses.js?v=8"></script>
+<script src="gudangsukses.js?v=9"></script>
 <script src="penjualan.js?v=4"></script>
 <script src="hitungan.js?v=11"></script>
 <script src="history.js?v=1"></script>

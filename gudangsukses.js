@@ -104,8 +104,9 @@
     if (!rows.some(r => recIds.has(r.id))) return '';
     return rows.every(r => r.ada >= r.min) ? 'Lengkap' : 'Kurang';
   }
-  const stText = (d, page, rv) => page === 'pk' ? (d.mine ? (rv || (d.pr ? 'Sudah di Print' : 'Menunggu di Print')) : 'Belum disubmit') : d.pending ? 'Menunggu Picker' : (rv || (d.pr ? 'Sudah di Print' : 'Menunggu di Print'));
-  const stCls = (d, page, rv) => rv ? (rv === 'Lengkap' ? ' lk' : ' kr') : page === 'pk' ? (d.mine ? (d.pr ? ' ok' : ' wait') : '') : d.pending ? '' : d.pr ? ' ok' : ' wait';
+  const prTxt = d => d.pd ? 'Print Done' : d.pr ? 'Sudah di Print' : 'Menunggu di Print';
+  const stText = (d, page, rv) => page === 'pk' ? (d.mine ? (rv || prTxt(d)) : 'Belum disubmit') : d.pending ? 'Menunggu Picker' : (rv || prTxt(d));
+  const stCls = (d, page, rv) => rv ? (rv === 'Lengkap' ? ' lk' : ' kr') : page === 'pk' ? (d.mine ? (d.pr || d.pd ? ' ok' : ' wait') : '') : d.pending ? '' : d.pr || d.pd ? ' ok' : ' wait';
   const pname = x => x.name || x.u;
 
   /* ---------- surat jalan terhapus (khusus Owner / Developer): bisa dipulihkan ---------- */
@@ -131,7 +132,7 @@
 
   /* ---------- tampilan ---------- */
   const varCell = r => r.vn ? `<span class="sj-sw" style="background:${esc(r.vc || '#9aa3b2')}"></span>${esc(r.vn)}` : '<span class="sj-none">-</span>';
-  const head = (d, page) => `<div class="sj-hd"><div class="sj-t">SURAT JALAN PENGAJUAN BARANG ONLINE</div>
+  const head = (d, page) => `<div class="sj-hd${d.pd ? ' pdone' : ''}"><div class="sj-t">SURAT JALAN PENGAJUAN BARANG ONLINE</div>
       <dl><div><dt>No. Surat Jalan</dt><dd>: ${esc(sjNo(d))}</dd></div><div><dt>Nama Admin</dt><dd>: ${esc(d.adm || '-')}</dd></div><div><dt>Kode Barang</dt><dd>: ${esc(d.src)}</dd></div>${page === 'gs' && d.subList.length ? `<div><dt>Picker</dt><dd>: ${d.subList.map(x => `<b>${esc(pname(x))}</b> <small>(submit ${esc(fmt(x.at))} ${hm(x.at)})</small>`).join(', ')}</dd></div>` : ''}</dl>
       <div class="sj-th">Tahap ${d.tahap}</div></div>`;
   const delBtn = d => isBoss() ? `<button type="button" class="btn ghost sj-del" data-sjd="${esc(d.dk)}">🗑 Hapus surat jalan</button>` : '';
@@ -159,7 +160,7 @@
             + (ks.length > 1 && openQ[q] ? `<tr class="sj-qr"><td></td><td colspan="4">Disubmit oleh: ${ks.map(x => `<b>${esc(pname(x))}</b> <small>(${hm(x.at)})</small>`).join(', ')}</td></tr>` : '');
         }).join('') + '</tbody>';
       foot = d.pending ? `<div class="sj-ft"><span class="sj-info">Menunggu hasil submit dari Picker Gudang. Tombol Print muncul setelah Picker submit.</span><span class="sj-bt">${delBtn(d)}</span></div>`
-        : `<div class="sj-ft"><span class="sj-info">${d.pr ? 'Dicetak ' + d.pr + '×, terakhir ' + esc(fmt(d.prAt)) + ' ' + hm(d.prAt) + '. ' : ''}Baris abu-abu = barang yang disilang (X) oleh Picker ini, tetap tampil di sini tapi tidak ikut dicetak.</span><span class="sj-bt">${delBtn(d)}<button type="button" class="btn" data-sjpr="${esc(d.dk)}">🖨 ${d.pr ? 'Print Ulang' : 'Print'} (A4)</button></span></div>`;
+        : `<div class="sj-ft"><span class="sj-info">${d.pr ? 'Dicetak ' + d.pr + '×, terakhir ' + esc(fmt(d.prAt)) + ' ' + hm(d.prAt) + '. ' : ''}${d.pd ? 'Print Done (fisik) oleh ' + esc(d.pdBy || '-') + ', ' + esc(fmt(d.pdAt)) + ' ' + hm(d.pdAt) + '. ' : ''}Baris abu-abu = barang yang disilang (X) oleh Picker ini, tetap tampil di sini tapi tidak ikut dicetak.</span><span class="sj-bt">${delBtn(d)}<button type="button" class="btn" data-sjpr="${esc(d.dk)}">🖨 ${d.pr ? 'Print Ulang' : 'Print'} (A4)</button><button type="button" class="btn sj-pd${d.pd ? ' on' : ''}" data-sjpd="${esc(d.dk)}" title="${d.pd ? 'Klik untuk membatalkan tanda Print Done' : 'Tandai: surat jalan sudah dicetak dan sudah berbentuk fisik'}">${d.pd ? '✓ Print Done' : 'Print Done'}</button></span></div>`;
     }
     const rv = recvOf(d, page), k = page + d.dk, op = k in openD ? openD[k] : (page === 'pk' ? !d.mine : d.pending) || d.day === dayWIB(Date.now());
     return `<details class="sj" data-sk="${esc(k)}"${op ? ' open' : ''}><summary><b>${esc(sjNo(d))}</b><span>${esc(d.adm || '-')} · Tahap ${d.tahap}</span>${page === 'gs' && d.subList.length ? `<span class="sj-pk">👤 ${esc(d.subList.map(pname).join(', '))}</span>` : ''}<span class="tag sjst${stCls(d, page, rv)}">${stText(d, page, rv)}</span></summary>
@@ -183,7 +184,7 @@
     const sec = $('#' + page); if (!sec) return;
     start(); build();
     const isGs = page === 'gs'; let list = docs;
-    if (isGs) { gsDocs = []; docs.forEach(d => { if (d.pending) gsDocs.push(d); else d.subList.forEach(x => gsDocs.push(Object.assign({}, d, { subList: [x], keepAll: new Set(x.keep || []), pu: x.u, legacy: !d.subs, pr: d.subs ? x.pr : d.pr, prAt: d.subs ? x.prAt : d.prAt, dk: d.dk + '|' + x.u }))) }); list = gsDocs }
+    if (isGs) { gsDocs = []; docs.forEach(d => { if (d.pending) gsDocs.push(d); else d.subList.forEach(x => gsDocs.push(Object.assign({}, d, { subList: [x], keepAll: new Set(x.keep || []), pu: x.u, legacy: !d.subs, pr: d.subs ? x.pr : d.pr, prAt: d.subs ? x.prAt : d.prAt, pd: d.subs ? x.pd : d.pd, pdAt: d.subs ? x.pdAt : d.pdAt, pdBy: d.subs ? x.pdBy : d.pdBy, dk: d.dk + '|' + x.u }))) }); list = gsDocs }
     if (isGs) {
       fillSel('gsAdm', [...new Set(gsDocs.map(d => d.adm).filter(Boolean))].sort((x, y) => coll.compare(x, y)), 'Semua admin', 'adm');
       fillSel('gsTh', [...new Set(gsDocs.map(d => String(d.tahap)))].sort((x, y) => x - y), 'Semua tahap', 'th');
@@ -246,6 +247,12 @@
     commit(hops);
     render(page);
   }
+  // Print Done: tandai surat jalan sudah dicetak & sudah berbentuk fisik (header hijau; tersimpan di Firestore -> terlihat semua akun). Klik lagi untuk membatalkan.
+  function printDone(d) {
+    const v = d.pd ? { pd: false, pdAt: 0, pdBy: '' } : { pd: true, pdAt: Date.now(), pdBy: me ? me.name : '' };
+    patch([d.legacy || !d.pu ? Object.assign({ id: d.id }, v) : { id: d.id, subs: { [d.pu]: v } }]).catch(() => toast('Gagal menyimpan Print Done. Periksa koneksi lalu coba lagi.'));
+    render('gs');
+  }
   const PER = 10; // jumlah barang per lembar surat jalan
   function printDoc(d) {
     const rows = rowsOf(d).filter(r => d.keepAll.has(r.id)), now = Date.now(), box = '<i class="bx"></i>'.repeat(5); // baris abu-abu tidak dicetak
@@ -305,16 +312,18 @@
       const rr = e.target.closest('[data-sjr]'); if (rr) { restore([rr.dataset.sjr]).then(() => render(page)); render(page); return }
       const ra = e.target.closest('[data-sjrall]'); if (ra) { askYN('Pulihkan semua surat jalan yang terhapus?', () => restore(delList().map(x => x.s.id)).then(() => render(page))); return }
       const sb = e.target.closest('[data-sjsub]'); if (sb) { submit(sb.dataset.sjsub); return }
+      const pdb = e.target.closest('[data-sjpd]'); if (pdb) { const d = find(pdb.dataset.sjpd); if (d && !d.pending) printDone(d); return }
       const pr = e.target.closest('[data-sjpr]'); if (pr) { const d = find(pr.dataset.sjpr); if (d && !d.pending) printDoc(d) }
     });
   });
   // filter Gudang Sukses
   const on = (id, ev, fn) => { const el = $('#' + id); if (el) el.addEventListener(ev, fn) };
   let qT; on('gsQ', 'input', e => { clearTimeout(qT); qT = setTimeout(() => { flt.q = e.target.value.trim(); render('gs') }, 150) });
-  on('gsFrom', 'change', e => { flt.from = e.target.value; render('gs') });
-  on('gsTo', 'change', e => { flt.to = e.target.value; render('gs') });
+  // tanggal + jam 24 jam (kolom jam HH:MM, sama seperti menu Pengajuan dll)
+  const setDT = () => { flt.from = dtVal('#gsFrom', false); flt.to = dtVal('#gsTo', true); render('gs') };
+  ['gsFromD', 'gsFromT', 'gsToD', 'gsToT'].forEach(id => { on(id, 'change', setDT); on(id, 'input', e => { if (id.endsWith('T') && e.target.value.length === 5) setDT() }) });
   on('gsAdm', 'change', e => { flt.adm = e.target.value; render('gs') });
   on('gsTh', 'change', e => { flt.th = e.target.value; render('gs') });
-  on('gsReset', 'click', () => { Object.keys(flt).forEach(k => flt[k] = ''); ['gsQ', 'gsFrom', 'gsTo', 'gsAdm', 'gsTh'].forEach(id => { const el = $('#' + id); if (el) el.value = '' }); render('gs') });
+  on('gsReset', 'click', () => { Object.keys(flt).forEach(k => flt[k] = ''); ['gsQ', 'gsFromD', 'gsFromT', 'gsToD', 'gsToT', 'gsAdm', 'gsTh'].forEach(id => { const el = $('#' + id); if (el) el.value = '' }); render('gs') });
   start();
 })();

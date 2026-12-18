@@ -163,3 +163,8 @@
 .sj-delall{margin-left:auto;white-space:nowrap}
 .sj-seg{flex-wrap:wrap;align-items:center}
 @media(max-width:700px){.sj-bt{width:100%}.sj-bt .btn{flex:1}.sj-delall{width:100%;margin-left:0}}
+/* Print Done: header surat jalan hijau (sudah dicetak & fisik) */
+.sj-hd.pdone{background:#d9f2e3;border-radius:10px;padding:12px 12px 6px;margin-top:8px;border:1px solid #8fd0a9;color:#14532d}
+.sj-hd.pdone .sj-t,.sj-hd.pdone dt,.sj-hd.pdone dd{color:#14532d}
+.sj-pd{background:#fff;color:var(--ok);border:1px solid var(--ok)}
+.sj-pd.on{background:var(--ok);color:#fff}
