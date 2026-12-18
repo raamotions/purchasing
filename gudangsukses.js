@@ -276,6 +276,12 @@
     commit(hops);
     render(page);
   }
+  // Print Done: tandai surat jalan sudah dicetak & sudah berbentuk fisik (header hijau; tersimpan di Firestore -> terlihat semua akun). Klik lagi untuk membatalkan.
+  function printDone(d) {
+    const v = d.pd ? { pd: false, pdAt: 0, pdBy: '' } : { pd: true, pdAt: Date.now(), pdBy: me ? me.name : '' };
+    patch([d.legacy || !d.pu ? Object.assign({ id: d.id }, v) : { id: d.id, subs: { [d.pu]: v } }]).catch(() => toast('Gagal menyimpan Print Done. Periksa koneksi lalu coba lagi.'));
+    render('gs');
+  }
   // Print A4: barang diisi sebanyak mungkin ke satu lembar sampai tepat di atas "Tertanda"; sisanya baru pindah ke lembar berikutnya (diukur langsung di browser)
   function printDoc(d) {
     const rows = rowsOf(d).filter(r => d.keepAll.has(r.id)), now = Date.now(), box = '<i class="bx"></i>'.repeat(5); // baris abu-abu tidak dicetak
