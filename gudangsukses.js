@@ -193,7 +193,9 @@
     }
     $('#' + page + 'Tabs').innerHTML = ORDER.map(s => {
       const n = list.filter(d => d.src === s && (isGs || !d.mine)).length;
-      return `<button type="button" class="cftab${tab[page] === s ? ' on' : ''}" data-sjt="${esc(s)}">${esc(s)}<span>${n}</span></button>`;
+      // ikon merah = surat jalan baru per Kode Barang. Picker Gudang: belum disubmit akun ini. Gudang Sukses: sudah disubmit Picker tapi belum pernah di-print
+      const nw = isGs ? gsDocs.filter(d => d.src === s && !d.pending && !d.pr && !d.pd).length : n;
+      return `<button type="button" class="cftab${tab[page] === s ? ' on' : ''}" data-sjt="${esc(s)}">${esc(s)}${isGs ? `<span>${n}</span>` : ''}${nw ? `<span class="nbd" title="${nw} surat jalan baru">${nw > 99 ? '99+' : nw}</span>` : ''}</button>`;
     }).join('');
     const today = dayWIB(Date.now()), mine = list.filter(d => d.src === tab[page]);
     const tdy = mine.filter(d => d.day === today).sort((a, b) => a.tahap - b.tahap || a.no - b.no);
@@ -216,16 +218,6 @@
     }
     $('#' + page + 'Body').innerHTML = html + trashHtml(page);
   }
-  // ikon merah di menu: jumlah surat jalan baru yang belum disubmit akun ini di Picker Gudang
-  window.sjBadge = () => {
-    let n = 0; try { if (me && can('pk')) { start(); build(); n = docs.filter(d => !d.mine).length } } catch (e) { }
-    [['#ngGudangSukses > button', 'sjBdP'], ['#ngGudangSukses .sub [data-t="pk"]', 'sjBdC']].forEach(([q, c]) => {
-      const b = $(q); if (!b) return; let x = b.querySelector('.' + c);
-      if (!n) { if (x) x.remove(); return }
-      if (!x) { x = document.createElement('span'); x.className = 'nbd ' + c; b.appendChild(x) }
-      x.textContent = n > 99 ? '99+' : n; x.title = n + ' surat jalan baru di Picker Gudang';
-    });
-  };
   window.renderGs = () => render('gs');
   window.renderPk = () => render('pk');
   window.gsTabOf = t => tab[t] + ' · ' + (seg[t] === 'today' ? 'Hari Ini' : 'Tanggal Lain'); // dipakai pelacak posisi karyawan (Profil)
