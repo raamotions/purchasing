@@ -185,3 +185,9 @@ details.sj>summary{flex-wrap:wrap}
 .sj-sbt{display:inline-flex;gap:6px;flex-wrap:wrap;align-items:center}
 .sj-sbt .btn{width:auto;margin:0;white-space:nowrap}
 @media(max-width:700px){.sj-sbt{width:100%;justify-content:flex-end}.sj-sbt .btn{flex:1}}
+/* nomor surat jalan bisa dipilih & disalin; tag "Tambahan" kuning sama dengan "Ada produk baru" */
+.sj-no{-webkit-user-select:all;user-select:all;cursor:text}
+.sj-cp{border:1px solid var(--line);background:var(--inp);color:var(--mute);border-radius:6px;padding:0 6px;height:22px;line-height:1;font-size:13px;cursor:pointer;flex:none}
+.sj-add{background:#fff4d6;color:#a06a00}
+.sj-hd dd{-webkit-user-select:text;user-select:text}
+.sj-sbt .sj-del{color:var(--bad)}

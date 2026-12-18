@@ -17,7 +17,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%F0%9F%9B%8D%EF%B8%8F%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css?v=78">
 <link rel="stylesheet" href="theme.css?v=3">
-<link rel="stylesheet" href="rapi.css?v=17">
+<link rel="stylesheet" href="rapi.css?v=18">
 <script>try{var _t=localStorage.getItem("ui_theme");if(_t)document.documentElement.setAttribute("data-theme",_t);document.documentElement.setAttribute("data-anim",localStorage.getItem("ui_anim")==="0"?"off":"on")}catch(e){}</script>
 </head>
 <body>
@@ -588,7 +588,7 @@
   <section class="sec" id="gs">
     <div class="card">
       <h3>Gudang Sukses</h3>
-      <p class="hint">Surat jalan dari menu Pengajuan, dikelompokkan per kode asal barang. Setelah Picker Gudang submit, tombol Print (A4) muncul. Baris abu-abu = barang yang tidak ada di hasil Picker. Status: Menunggu Picker → Menunggu di Print → Sudah di Print → <b>Print Done</b> (surat jalan fisik sudah ada; header jadi hijau, terlihat semua akun) → <b>Lengkap</b> / <b>Kurang</b> (otomatis setelah barangnya diinput di menu Purchase). Satu grup di menu Pengajuan = satu surat jalan (Picker yang submit dicatat di surat jalan yang sama). Surat jalan hilang otomatis bila barangnya dihapus di menu Pengajuan. Cari berdasarkan nama produk, varian, atau No. Surat Jalan.</p>
+      <p class="hint">Surat jalan dari menu Pengajuan, dikelompokkan per kode asal barang. Setelah Picker Gudang submit, tombol Print (A4) muncul. Baris abu-abu = barang yang tidak ada di hasil Picker. Status: Menunggu Picker → Menunggu di Print → Sudah di Print → <b>Print Done</b> (surat jalan fisik sudah ada; header jadi hijau, terlihat semua akun) → <b>Lengkap</b> / <b>Kurang</b> (otomatis setelah barangnya diinput di menu Purchase). Tiap akun Picker yang submit mendapat surat jalan dan nomor sendiri (0001, 0002, ...), karena Picker itulah yang membawa surat jalannya ke Admin. Produk susulan dari Pengajuan ikut ke surat jalan induknya dengan nomor yang sama (baris & tag kuning "Tambahan"). Nomor surat jalan bisa diklik lalu disalin, atau pakai tombol ⧉. Cari berdasarkan nama produk, varian, atau No. Surat Jalan.</p>
       <div class="sj-flt" id="gsFlt">
         <label class="sj-f wide">Cari produk / No. Surat Jalan<input id="gsQ" type="search" placeholder="Nama produk, varian, atau No. Surat Jalan (mis. SJ-18122026-1-001)" autocomplete="off"></label>
         <div class="sj-f">Dari (tanggal &amp; jam)<div class="dt"><input type="date" id="gsFromD"><input class="tm24" id="gsFromT" placeholder="HH:MM" inputmode="numeric" maxlength="5" autocomplete="off" title="Format 24 jam, mis. 14:30"></div></div>
@@ -994,7 +994,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="script.js?v=121"></script>
 <script src="cod.js?v=40"></script>
-<script src="gudangsukses.js?v=17"></script>
+<script src="gudangsukses.js?v=18"></script>
 <script src="penjualan.js?v=4"></script>
 <script src="hitungan.js?v=11"></script>
 <script src="history.js?v=1"></script>
