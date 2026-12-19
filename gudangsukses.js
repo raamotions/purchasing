@@ -33,7 +33,7 @@
   function start() {
     if (started) return; started = true;
     if (!db) { sjs = store.get(LK, []); seen = Object.assign({ pk: {}, gs: {} }, store.get('pp_sjseen', {})); sent = store.get('pp_sjsent', {}); return }
-    db.collection('sjs').onSnapshot(s => { const sd = s.docs.find(d => d.id === 'seen'), sn = s.docs.find(d => d.id === 'sent'); if (sd) seen = Object.assign({ pk: {}, gs: {} }, sd.data()); if (sn) sent = sn.data(); sjs = s.docs.filter(d => d.id !== 'seen' && d.id !== 'sent').map(d => d.data()); if (window.refreshSoon) refreshSoon() },
+    db.collection('sjs').onSnapshot(s => { if (window.rdAdd && !s.metadata.fromCache) rdAdd('sjs', s.docChanges().length, s.size); const sd = s.docs.find(d => d.id === 'seen'), sn = s.docs.find(d => d.id === 'sent'); if (sd) seen = Object.assign({ pk: {}, gs: {} }, sd.data()); if (sn) sent = sn.data(); sjs = s.docs.filter(d => d.id !== 'seen' && d.id !== 'sent').map(d => d.data()); if (window.refreshSoon) refreshSoon() },
       e => console.warn('sjs', e.code || e.message));
   }
   // tulis sebagian field (merge) ke satu atau beberapa surat jalan; subs (hasil tiap Picker) digabung, tidak saling menimpa

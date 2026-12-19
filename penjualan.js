@@ -14,10 +14,29 @@ const DJ_C = { mp: 9, toko: 10, prod: 27, vari: 28, qty: 32, kirim: 56, resi: 59
 const djTxt = v => String(v == null ? '' : v).trim();
 const djLines = v => djTxt(v).split(/\r?\n/).map(t => t.trim()).filter(Boolean);
 const djSave = () => { if (!db) store.set('pp_sales', sales) };
+const djIdbOpen = () => new Promise(ok => { try { const r = indexedDB.open('pp_cache', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null) } catch (e) { ok(null) } });
+const djIdbGet = async k => { const d = await djIdbOpen(); if (!d) return null; return new Promise(ok => { try { const q = d.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => ok(q.result || null); q.onerror = () => ok(null) } catch (e) { ok(null) } }) };
+const djIdbPut = async (k, v) => { const d = await djIdbOpen(); if (!d) return; return new Promise(ok => { try { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = t.onerror = t.onabort = () => ok() } catch (e) { ok() } }) };
+const djIdbDrop = async () => { try { const pid = firebase.app().options.projectId, d = await djIdbOpen(); if (d) d.transaction('kv', 'readwrite').objectStore('kv').delete('sales:' + pid) } catch (e) { } };
 async function djLoad(force) {
   if (salesLoaded && !force) return true;
   if (!db) { sales = store.get('pp_sales', []); salesLoaded = true; scCache = null; return true }
-  try { const s = await db.collection('sales').get(); sales = s.docs.map(d => d.data()); salesLoaded = true; scCache = null; return true }
+  try {
+    // data penjualan sangat banyak (1 dokumen per resi): disimpan di perangkat (IndexedDB), lalu hanya dokumen BARU/BERUBAH yang dibaca dari server. Baca penuh ulang tiap 7 hari atau lewat tombol Muat ulang.
+    const pid = (() => { try { return firebase.app().options.projectId } catch (e) { return '' } })(), key = 'sales:' + pid, now = Date.now();
+    const c = force ? null : await djIdbGet(key); let map, full = now, got = 0;
+    if (c && c.pid === pid && Array.isArray(c.docs) && now - c.full < 7 * 86400000) {
+      map = new Map(c.docs.map(x => [x.id, x])); full = c.full;
+      const s = await db.collection('sales').where('ts', '>', (c.last || 0) - 3600000).get(); got = s.size;
+      s.docs.forEach(d => { const x = d.data(); map.set(x.id || d.id, x) });
+    } else {
+      const s = await db.collection('sales').get(); got = s.size; map = new Map(); s.docs.forEach(d => { const x = d.data(); map.set(x.id || d.id, x) });
+    }
+    if (window.rdAdd) rdAdd('sales', got, map.size);
+    sales = Array.from(map.values()); salesLoaded = true; scCache = null;
+    djIdbPut(key, { pid, docs: sales, last: sales.reduce((m, x) => Math.max(m, Number(x.ts) || 0), 0), full });
+    return true;
+  }
   catch (e) { msg('#djMsg', 'Gagal memuat data penjualan: ' + ((e && (e.code || e.message)) || e) + '. Jika Rules Firestore membatasi koleksi, izinkan koleksi "sales" (allow read, write: if true;) lalu Publish.'); return false }
 }
 async function djRead(files) {
@@ -97,7 +116,7 @@ window.renderDj = async function () {
   $('#djClear').onclick = () => {
     if (!can('dj') || !sales.length) return;
     if (!confirm('Hapus SEMUA data penjualan (' + NF(sales.length) + ' resi)? Tindakan ini tidak bisa dibatalkan.')) return;
-    const ids = sales.map(s => s.id); sales = [];
+    const ids = sales.map(s => s.id); sales = []; djIdbDrop();
     if (db) commit(ids.map(id => ['sales', 'del', id])); else djSave();
     msg('#djMsg', 'Semua data penjualan dihapus.', true); djRender(); djRefreshSc();
   };

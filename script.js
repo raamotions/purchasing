@@ -109,6 +109,28 @@ function setSync(s) {
    (perubahan "dari cache -> dari server" hanya metadata). Perangkat yang cache-nya sudah terisi pun tertahan "Menunggu server..." selamanya.
    Sekarang: listener memakai includeMetadataChanges, status dihitung dari SEMUA listener (bukan listener terakhir yang berbunyi),
    ditambah cek server ringan (1 baca) saat dibuka, saat kembali online / tab aktif, dan tiap 20 detik selama belum hijau. */
+/* ---------- penghitung PERKIRAAN baca Firestore (untuk mencari koleksi yang boros) + pembatas jumlah data ---------- */
+// RD.c = dokumen yang diterima dari server (baru/berubah) sejak pengiriman terakhir; RD.sz = jumlah dokumen tiap koleksi. Dikirim tiap 10 menit ke koleksi "readstat" (1 dokumen per hari).
+let quotaAt = 0; // waktu terakhir kuota habis terdeteksi (pengecekan koneksi & pengiriman statistik dihentikan sementara)
+const RD = { c: {}, sz: {}, pf: 0, at: Date.now() };
+function rdAdd(c, n, sz) { if (n > 0) RD.c[c] = (RD.c[c] || 0) + n; if (sz != null) RD.sz[c] = sz }
+function rdFlush() {
+  try {
+    if (!db || !window.firebase || Date.now() - quotaAt < 10 * 60000) return;
+    const ks = Object.keys(RD.c), tot = ks.reduce((a, k) => a + RD.c[k], 0);
+    if (!tot && !RD.pf) return;
+    const FV = firebase.firestore.FieldValue, c = {}, sz = {}; ks.forEach(k => c[k] = FV.increment(RD.c[k])); Object.keys(RD.sz).forEach(k => sz[k] = RD.sz[k]);
+    const day = dayWIB(Date.now()), p = { day, c, sz, t: FV.increment(tot) };
+    if (me && me.username) p.u = { [me.username]: FV.increment(tot) };
+    if (RD.pf) { p.pf = FV.increment(1); RD.pf = 0 }
+    RD.c = {}; RD.at = Date.now();
+    db.collection('readstat').doc(day).set(p, { merge: true }).catch(() => { });
+  } catch (e) { }
+}
+// pembatas data: koleksi harian hanya memuat N hari terakhir (batas dibulatkan per minggu supaya pencarian sama dan bisa memakai cache lokal). Data lama TETAP ada di server.
+const WIN = { requests: 30, records: 30, hlog: 30 };
+const winOff = () => { try { return localStorage.getItem('pp_winoff') === '1' } catch (e) { return false } };
+const winCut = c => { const d = WIN[c]; if (!d || winOff()) return 0; const W = 7 * 86400000; return Math.floor((Date.now() - d * 86400000) / W) * W };
 const SYNCST = { srv: false, pend: new Set() }; // srv = sudah ada balasan dari server; pend = koleksi yang masih punya tulisan belum terkirim
 function syncEval() {
   if (!db) return;
@@ -181,7 +203,7 @@ function toast(t, ms) {
   el.textContent = t; el.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => { el.style.display = 'none' }, ms || 5000);
 }
 let failShown = false;
-let quotaAt = 0; // waktu terakhir kuota habis terdeteksi: selama itu, pengecekan koneksi otomatis dihentikan (tidak menambah beban)
+// (quotaAt dideklarasikan di atas) waktu terakhir kuota habis terdeteksi: selama itu, pengecekan koneksi otomatis dihentikan (tidak menambah beban)
 const isQuota = e => /resource-exhausted/.test((e && e.code) || '') || /quota/i.test((e && e.message) || '');
 const QUOTA_MSG = 'Kuota gratis Firebase hari ini habis (50.000 baca / 20.000 tulis). Pulih otomatis sekitar pukul 15.00 WIB.';
 let persistOK = false; // true jika cache lokal Firestore aktif: data yang belum terkirim tetap aman di perangkat
@@ -279,7 +301,7 @@ function startSync() {
   try {
     firebase.initializeApp(FIREBASE_CONFIG); db = firebase.firestore(); db.settings({ experimentalAutoDetectLongPolling: true, merge: true }); setSync('wait');
     // cache lokal (IndexedDB): saat halaman dibuka ulang, data yang tidak berubah dibaca dari perangkat, bukan dari server -> hemat kuota baca
-    try { db.enablePersistence({ synchronizeTabs: true }).then(() => persistOK = true).catch(() => {}) } catch (e) {}
+    try { db.enablePersistence({ synchronizeTabs: true }).then(() => persistOK = true).catch(() => { RD.pf = 1 }) } catch (e) {}
     const on = fsOn;
     on('products', a => products = a.sort(((c) => (x, y) => c.compare(String(x.name || ''), String(y.name || '')))(new Intl.Collator())));
     on('requests', (a, fc) => reqs = fixAdm('requests', a, fc).sort((x, y) => y.ts - x.ts));
@@ -310,13 +332,16 @@ function startSync() {
     lazyOn('downloads', (a, fc) => downloads = fixAdm('downloads', a, fc).sort((x, y) => y.ts - x.ts));
     lazyOn('hlog', (a, fc) => hlog = fixAdm('hlog', a, fc).sort((x, y) => y.ts - x.ts));
     syncBoot();
+    setInterval(rdFlush, 10 * 60000); document.addEventListener('visibilitychange', () => { if (document.hidden && Date.now() - RD.at > 120000) rdFlush() });
   } catch (e) { db = null; loadLocal(); setSync('err'); refresh() }
 }
 /* ---------- listener Firestore: fsOn = langsung aktif, lazyOn + lazyEnsure = aktif saat dibutuhkan ---------- */
 function fsOn(c, fn) {
   let first = true, was = true; // was = snapshot sebelumnya berasal dari cache
-  return db.collection(c).onSnapshot({ includeMetadataChanges: true }, s => {
+  const cut = winCut(c), ref = cut ? db.collection(c).where('ts', '>=', cut) : db.collection(c); // koleksi harian: hanya N hari terakhir
+  return ref.onSnapshot({ includeMetadataChanges: true }, s => {
     const m = s.metadata;
+    if (!m.fromCache) { let n = 0; s.docChanges().forEach(x => { if (x.type !== 'removed') n++ }); rdAdd(c, n, s.size) }
     // data digambar ulang hanya bila benar-benar berubah, pertama kali, atau saat peralihan cache -> server (perubahan metadata saja tidak memicu gambar ulang)
     if (first || (was && !m.fromCache) || s.docChanges().length) { first = false; try { fn(s.docs.map(d => d.data()), m.fromCache) } catch (e) { console.error(c, e) } refreshSoon() }
     was = m.fromCache; syncTrack(c, m);
