@@ -353,20 +353,42 @@
     ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 4 } }]; ws['!cols'] = [{ wch: 16 }, { wch: 40 }, { wch: 18 }, { wch: 8 }, { wch: 10 }];
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Surat Jalan'); XLSX.writeFile(wb, X.no + '.xlsx');
   }
+  // Export PDF: tampilannya SAMA dengan Print A4 (kop, kotak Ada, Tertanda, pembagian lembar). Lembar yang sama dirender lalu dimasukkan ke halaman A4.
+  function loadH2C() {
+    return new Promise((ok, no) => {
+      if (window.html2canvas) return ok();
+      const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
+      sc.onload = () => ok(); sc.onerror = () => no(new Error('h2c')); document.head.appendChild(sc);
+    });
+  }
   function exportPdf(d) {
     if (!window.jspdf) return alert('Library PDF gagal dimuat. Pastikan terhubung ke internet.');
-    const X = exData(d), doc = new jspdf.jsPDF({ orientation: 'portrait' });
-    doc.setFontSize(15); doc.text('Surat Jalan Pengajuan Barang Online', 14, 16);
-    doc.setFontSize(10); X.info.forEach((l, i) => doc.text(l[0] + ' : ' + l[1], 14, 24 + i * 6));
-    doc.autoTable({ startY: 24 + X.info.length * 6 + 2, headStyles: { fillColor: [74, 123, 208] }, head: [X.cols], body: X.body, columnStyles: { 0: { cellWidth: 14 }, 3: { halign: 'center' }, 4: { halign: 'center' } } });
-    doc.save(X.no + '.pdf');
+    toast('Menyiapkan PDF…');
+    loadH2C().then(() => {
+      const kit = sheetKit(d), f = kit.frame(), w = f.contentWindow;
+      return new Promise(r => setTimeout(r, 350)).then(() => {
+        kit.paginate(w.document);
+        const fr = w.document.fonts && w.document.fonts.ready ? w.document.fonts.ready : Promise.resolve();
+        return fr.then(() => {
+          const secs = Array.from(w.document.querySelectorAll('section.pg')), doc = new jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+          let p = Promise.resolve();
+          secs.forEach((sec, k) => {
+            p = p.then(() => window.html2canvas(sec, { scale: 3, backgroundColor: '#ffffff', useCORS: true, logging: false })).then(cv => {
+              if (k) doc.addPage('a4', 'portrait');
+              doc.addImage(cv.toDataURL('image/jpeg', 0.95), 'JPEG', 15, 16, 180, 262, undefined, 'FAST'); // margin sama dengan @page cetak (16mm atas, 15mm kiri/kanan)
+            });
+          });
+          return p.then(() => { doc.save(sjNo(d) + '.pdf'); f.remove() });
+        });
+      });
+    }).catch(() => alert('Gagal membuat PDF. Pastikan terhubung ke internet lalu coba lagi.'));
   }
   $('#sjxNo').onclick = () => { $('#sjxmdl').hidden = true };
   $('#sjxPdf').onclick = () => { const d = find(exDk); $('#sjxmdl').hidden = true; if (d) exportPdf(d) };
   $('#sjxXls').onclick = () => { const d = find(exDk); $('#sjxmdl').hidden = true; if (d) exportExcel(d) };
 
   // Print A4: barang diisi sebanyak mungkin ke satu lembar sampai tepat di atas "Tertanda"; sisanya baru pindah ke lembar berikutnya (diukur langsung di browser)
-  function printDoc(d) {
+  function sheetKit(d) {
     const rows = rowsOf(d).filter(r => d.keepAll.has(r.id)), now = Date.now(), box = '<i class="bx"></i>'.repeat(5); // baris abu-abu tidak dicetak
     const info = `<dl class="info"><div><dt>No. Surat Jalan</dt><dd>: ${esc(sjNo(d))}</dd></div><div><dt>Nama Admin</dt><dd>: ${esc(d.adm || '-')}</dd></div><div><dt>Kode Barang</dt><dd>: ${esc(d.src)}</dd></div></dl>`;
     const rowHtml = (r, n) => `<tr><td class="c">${n}</td><td>${esc(r.prod)}</td><td>${esc(r.vn || '-')}</td><td class="c ad">${box}<span class="sl">/</span><b>${NF(r.min)}</b></td></tr>`;
@@ -411,10 +433,14 @@
       }
       secs.forEach((sec, k) => { const h = sec.querySelector('.hal'); if (secs.length > 1) h.textContent = 'Lembar ' + (k + 1) + ' dari ' + secs.length; else h.remove() });
     };
-    const f = document.createElement('iframe'); f.setAttribute('aria-hidden', 'true'); f.style.cssText = 'position:fixed;left:-10000px;top:0;width:210mm;height:297mm;border:0'; // lebar A4 agar pengukuran baris sama dengan hasil cetak
-    document.body.appendChild(f); const w = f.contentWindow; w.document.open(); w.document.write(html); w.document.close();
-    setTimeout(() => { try { paginate(w.document); w.focus(); w.print() } catch (e) { alert('Browser tidak bisa mencetak dari halaman ini.') } setTimeout(() => f.remove(), 3000) }, 350);
-    patch(stPatch(d, { pr: (d.pr || 0) + 1, prAt: now, prBy: me ? me.name : '' }));
+    const frame = () => { const f = document.createElement('iframe'); f.setAttribute('aria-hidden', 'true'); f.style.cssText = 'position:fixed;left:-10000px;top:0;width:210mm;height:297mm;border:0'; // lebar A4 agar pengukuran baris sama dengan hasil cetak
+      document.body.appendChild(f); const w = f.contentWindow; w.document.open(); w.document.write(html); w.document.close(); return f };
+    return { frame, paginate, now };
+  }
+  function printDoc(d) {
+    const kit = sheetKit(d), f = kit.frame(), w = f.contentWindow;
+    setTimeout(() => { try { kit.paginate(w.document); w.focus(); w.print() } catch (e) { alert('Browser tidak bisa mencetak dari halaman ini.') } setTimeout(() => f.remove(), 3000) }, 350);
+    patch(stPatch(d, { pr: (d.pr || 0) + 1, prAt: kit.now, prBy: me ? me.name : '' }));
   }
 
   ['gs', 'pk'].forEach(page => {
