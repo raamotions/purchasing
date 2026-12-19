@@ -17,7 +17,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%F0%9F%9B%8D%EF%B8%8F%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css?v=78">
 <link rel="stylesheet" href="theme.css?v=3">
-<link rel="stylesheet" href="rapi.css?v=18">
+<link rel="stylesheet" href="rapi.css?v=19">
 <script>try{var _t=localStorage.getItem("ui_theme");if(_t)document.documentElement.setAttribute("data-theme",_t);document.documentElement.setAttribute("data-anim",localStorage.getItem("ui_anim")==="0"?"off":"on")}catch(e){}</script>
 </head>
 <body>
@@ -35,6 +35,7 @@
       <div class="ng" id="ngRetur" data-p="rt,bd,br,cf"><button type="button" aria-haspopup="true">Retur ▾</button><div class="sub"><button data-t="rt">Input Retur</button><button data-t="bd">Laporan Retur</button><button data-t="br">Barang Retur</button><button data-t="cf">COD Gagal</button></div></div>
       <div class="ng" id="ngProduk" data-p="pr,gd"><button type="button" aria-haspopup="true">Produk ▾</button><div class="sub"><button data-t="pr">Database Produk</button><button data-t="gd">Barang Gudang</button></div></div>
       <div class="ng" id="ngGudangSukses" data-p="gs,pk"><button type="button" aria-haspopup="true">Gudang Sukses ▾</button><div class="sub"><button data-t="gs">Gudang Sukses</button><button data-t="pk">Picker Gudang</button></div></div>
+      <button data-t="sq">Security</button>
       <button data-t="hs">History</button>
     </nav>
     <button id="burger" aria-label="Menu" hidden>☰</button>
@@ -581,6 +582,28 @@
     </div>
   </section>
 
+  <!-- SECURITY (izin keluar kantor karyawan) -->
+  <section class="sec" id="sq">
+    <div class="card">
+      <h3>Security</h3>
+      <p class="hint">Kotak abu-abu = karyawan di dalam kantor. Klik namanya saat izin keluar (jajan, ibadah, atau keperluan lain), isi timer (menit) dan alasan (opsional), lalu OK: kotak menjadi hijau dengan countdown. Bila waktunya habis kotak menjadi merah dan hitungannya naik (telat). Saat karyawan kembali, klik kotaknya lalu pilih <b>Sudah</b>: izinnya masuk ke data di bawah. Klik kotak <b>+</b> untuk menambah karyawan.</p>
+      <div class="sq-grid" id="sqGrid"></div>
+      <div class="sj-fi" id="sqInfo"></div>
+    </div>
+    <div class="card">
+      <h3>Data Izin Keluar</h3>
+      <p class="hint">Cari nama karyawan dan atur tanggal dari - sampai untuk melihat berapa kali ia izin. Waktu Izin = sisa countdown saat kembali (merah = telat).</p>
+      <div class="sj-flt">
+        <label class="sj-f wide">Nama Karyawan<input id="sqQ" type="search" list="sqNames" placeholder="Cari nama karyawan" autocomplete="off"></label>
+        <datalist id="sqNames"></datalist>
+        <label class="sj-f">Dari tanggal<input type="date" id="sqFrom"></label>
+        <label class="sj-f">Sampai tanggal<input type="date" id="sqTo"></label>
+        <button type="button" class="btn ghost sj-rs" id="sqReset">Reset filter</button>
+      </div>
+      <div id="sqGrp"></div>
+    </div>
+  </section>
+
   <!-- PROFIL (dibuka dari nama akun di pojok kanan atas) -->
   <section class="sec" id="pf"></section>
 
@@ -717,6 +740,34 @@
   <div id="hgmList"></div>
   <div class="msg" id="hgmMsg"></div>
   <div class="acts"><button class="btn ghost" id="hgmCancel" type="button">Batal</button><button class="btn" id="hgmSave" type="button">Simpan</button></div>
+</div></div>
+
+<!-- MODAL SECURITY -->
+<div class="modal" id="sqomdl" hidden><div class="box">
+  <h3>Izin keluar: <span id="sqoTitle"></span></h3>
+  <label for="sqoMin">Timer (menit)</label><input id="sqoMin" type="number" min="1" max="1440" inputmode="numeric" placeholder="Mis. 10" autocomplete="off">
+  <label for="sqoWhy">Alasan izin keluar (opsional)</label><input id="sqoWhy" placeholder="Mis. jajan, ibadah" autocomplete="off">
+  <div class="msg" id="sqoMsg"></div>
+  <div class="acts"><button class="btn ghost" id="sqoDel" type="button" style="margin-right:auto;color:var(--bad)">Hapus karyawan</button><button class="btn ghost" id="sqoNo" type="button">Batal</button><button class="btn" id="sqoOk" type="button">OK</button></div>
+</div></div>
+<div class="modal" id="sqbmdl" hidden><div class="box">
+  <h3>Karyawan kembali?</h3>
+  <p style="margin:12px 0 0" id="sqbText"></p>
+  <div class="acts"><button class="btn ghost" id="sqbNo" type="button">Batal</button><button class="btn" id="sqbYes" type="button">Sudah</button></div>
+</div></div>
+<div class="modal" id="samdl" hidden><div class="box">
+  <h3>Tambah karyawan</h3>
+  <label for="sqaName">Nama karyawan</label><input id="sqaName" placeholder="NAMA KARYAWAN" autocomplete="off">
+  <div class="msg" id="sqaMsg"></div>
+  <div class="acts"><button class="btn ghost" id="sqaNo" type="button">Batal</button><button class="btn" id="sqaOk" type="button">Tambah</button></div>
+</div></div>
+
+<!-- MODAL EXPORT SURAT JALAN -->
+<div class="modal" id="sjxmdl" hidden><div class="box" style="max-width:380px">
+  <h3>Export surat jalan</h3>
+  <p style="margin:10px 0 0" id="sjxText"></p>
+  <div class="acts" style="justify-content:stretch;flex-wrap:wrap"><button class="btn" id="sjxPdf" type="button" style="flex:1">📄 PDF</button><button class="btn" id="sjxXls" type="button" style="flex:1">📊 Excel</button></div>
+  <div class="acts"><button class="btn ghost" id="sjxNo" type="button">Batal</button></div>
 </div></div>
 
 <!-- MODAL KODE DASHBOARD KHUSUS -->
@@ -992,9 +1043,10 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="script.js?v=122"></script>
+<script src="script.js?v=123"></script>
 <script src="cod.js?v=40"></script>
-<script src="gudangsukses.js?v=18"></script>
+<script src="gudangsukses.js?v=19"></script>
+<script src="security.js?v=1"></script>
 <script src="penjualan.js?v=4"></script>
 <script src="hitungan.js?v=11"></script>
 <script src="history.js?v=1"></script>

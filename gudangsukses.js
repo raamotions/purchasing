@@ -210,7 +210,7 @@
     const rv = recvOf(d, page), k = page + d.dk, op = k in openD ? openD[k] : false; // surat jalan selalu tertutup saat folder dibuka
     const nAdd = page === 'gs' && !d.pending && d.subList.length === 1 ? (d.subList[0].added || []).filter(i => d.keepAll.has(i)).length : 0;
     const dbt = page === 'gs' && isBoss() && delOk(d) ? `<button type="button" class="btn ghost sm sj-del" data-sjd="${esc(d.dk)}" title="Hapus surat jalan ini">🗑 Hapus</button>` : '';
-    const pbt = page === 'gs' && !d.pending ? `<span class="sj-sbt"><button type="button" class="btn sm" data-sjpr="${esc(d.dk)}">🖨 ${d.pr ? 'Print Ulang' : 'Print'} (A4)</button><button type="button" class="btn sm sj-pd${d.pd ? ' on' : ''}" data-sjpd="${esc(d.dk)}" title="${d.pd ? 'Klik untuk membatalkan tanda Print Done' : 'Tandai: surat jalan sudah dicetak dan sudah berbentuk fisik'}">${d.pd ? '✓ Print Done' : 'Print Done'}</button>${dbt}</span>` : (dbt ? `<span class="sj-sbt">${dbt}</span>` : '');
+    const pbt = page === 'gs' && !d.pending ? `<span class="sj-sbt"><button type="button" class="btn sm" data-sjpr="${esc(d.dk)}">🖨 ${d.pr ? 'Print Ulang' : 'Print'} (A4)</button><button type="button" class="btn sm ghost sj-ex" data-sjex="${esc(d.dk)}" title="Export surat jalan ke PDF atau Excel">⬇ Export</button><button type="button" class="btn sm sj-pd${d.pd ? ' on' : ''}" data-sjpd="${esc(d.dk)}" title="${d.pd ? 'Klik untuk membatalkan tanda Print Done' : 'Tandai: surat jalan sudah dicetak dan sudah berbentuk fisik'}">${d.pd ? '✓ Print Done' : 'Print Done'}</button>${dbt}</span>` : (dbt ? `<span class="sj-sbt">${dbt}</span>` : '');
     return `<details class="sj" data-sk="${esc(k)}" data-sjk="${sk(d)}"${op ? ' open' : ''}><summary><b class="sj-no" title="Klik untuk memilih nomor, lalu salin (Ctrl+C)">${esc(sjNo(d))}</b><button type="button" class="sj-cp" data-sjcp="${esc(sjNo(d))}" title="Salin nomor surat jalan" aria-label="Salin nomor surat jalan">⧉</button><span>${esc(d.adm || '-')} · Tahap ${d.tahap}</span>${page === 'gs' && d.subList.length ? `<span class="sj-pk">👤 ${esc(d.subList.map(pname).join(', '))}</span>` : ''}${nAdd ? `<span class="tag sj-add" title="${nAdd} barang tambahan pada surat jalan ini">Tambahan +${nAdd}</span>` : ''}<span class="tag sjst${stCls(d, page, rv)}">${stText(d, page, rv)}</span>${pbt}</summary>
       <div class="sj-doc">${head(d, page)}<div class="tw"><table>${body}</table></div>${foot}</div></details>`;
   }
@@ -337,6 +337,34 @@
     patch(stPatch(d, v)).catch(() => toast('Gagal menyimpan Print Done. Periksa koneksi lalu coba lagi.'));
     render('gs');
   }
+  // Export surat jalan ke PDF / Excel: isinya sama dengan yang dicetak (baris abu-abu / disilang Picker tidak ikut)
+  let exDk = '';
+  function exData(d) {
+    const rows = rowsOf(d).filter(r => d.keepAll.has(r.id));
+    return { no: sjNo(d), rows, info: [['No. Surat Jalan', sjNo(d)], ['Nama Admin', d.adm || '-'], ['Kode Barang', d.src], ['Tahap', 'Tahap ' + d.tahap]],
+      cols: ['No.', 'Produk', 'Varian', 'Ada', 'Diminta'], body: rows.map((r, i) => [i + 1, r.prod || '', r.vn || '-', Number(r.ada) || 0, Number(r.min) || 0]) };
+  }
+  function openExport(d) {
+    exDk = d.dk; $('#sjxText').textContent = sjNo(d) + ' · ' + (d.adm || '-') + ' · Tahap ' + d.tahap + '. Pilih format file:'; $('#sjxmdl').hidden = false;
+  }
+  function exportExcel(d) {
+    if (!window.XLSX) return alert('Library Excel gagal dimuat. Pastikan terhubung ke internet.');
+    const X = exData(d), aoa = [['Surat Jalan Pengajuan Barang Online']].concat(X.info, [[], X.cols], X.body), ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 4 } }]; ws['!cols'] = [{ wch: 16 }, { wch: 40 }, { wch: 18 }, { wch: 8 }, { wch: 10 }];
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Surat Jalan'); XLSX.writeFile(wb, X.no + '.xlsx');
+  }
+  function exportPdf(d) {
+    if (!window.jspdf) return alert('Library PDF gagal dimuat. Pastikan terhubung ke internet.');
+    const X = exData(d), doc = new jspdf.jsPDF({ orientation: 'portrait' });
+    doc.setFontSize(15); doc.text('Surat Jalan Pengajuan Barang Online', 14, 16);
+    doc.setFontSize(10); X.info.forEach((l, i) => doc.text(l[0] + ' : ' + l[1], 14, 24 + i * 6));
+    doc.autoTable({ startY: 24 + X.info.length * 6 + 2, headStyles: { fillColor: [74, 123, 208] }, head: [X.cols], body: X.body, columnStyles: { 0: { cellWidth: 14 }, 3: { halign: 'center' }, 4: { halign: 'center' } } });
+    doc.save(X.no + '.pdf');
+  }
+  $('#sjxNo').onclick = () => { $('#sjxmdl').hidden = true };
+  $('#sjxPdf').onclick = () => { const d = find(exDk); $('#sjxmdl').hidden = true; if (d) exportPdf(d) };
+  $('#sjxXls').onclick = () => { const d = find(exDk); $('#sjxmdl').hidden = true; if (d) exportExcel(d) };
+
   // Print A4: barang diisi sebanyak mungkin ke satu lembar sampai tepat di atas "Tertanda"; sisanya baru pindah ke lembar berikutnya (diukur langsung di browser)
   function printDoc(d) {
     const rows = rowsOf(d).filter(r => d.keepAll.has(r.id)), now = Date.now(), box = '<i class="bx"></i>'.repeat(5); // baris abu-abu tidak dicetak
@@ -395,7 +423,7 @@
     sec.addEventListener('click', e => {
       const cp = e.target.closest('[data-sjcp]');
       if (cp) { e.preventDefault(); const t = cp.dataset.sjcp, ok = () => toast('Nomor ' + t + ' disalin'); try { navigator.clipboard.writeText(t).then(ok, () => legacyCopy(t, ok)) } catch (er) { legacyCopy(t, ok) } return }
-      const pbn = e.target.closest('[data-sjpd],[data-sjpr],[data-sjd],.sj-no'); if (pbn) e.preventDefault(); // tombol di head surat jalan: jangan ikut membuka / menutup surat jalan
+      const pbn = e.target.closest('[data-sjpd],[data-sjpr],[data-sjex],[data-sjd],.sj-no'); if (pbn) e.preventDefault(); // tombol di head surat jalan: jangan ikut membuka / menutup surat jalan
       const sm = e.target.closest('details.sj > summary'); if (sm && !pbn) markSeen(page, sm.parentElement.dataset.sjk); // klik file -> ikon merahnya berkurang
       const t = e.target.closest('[data-sjt]'); if (t) { tab[page] = t.dataset.sjt; closeAll(page); render(page); return }
       const sg = e.target.closest('[data-sjg]'); if (sg) { seg[page] = sg.dataset.sjg; closeAll(page); render(page); return }
@@ -412,6 +440,7 @@
       const ra = e.target.closest('[data-sjrall]'); if (ra) { askYN('Pulihkan semua surat jalan yang terhapus?', () => restore(delList().map(x => x.s.id)).then(() => render(page))); return }
       const sb = e.target.closest('[data-sjsub]'); if (sb) { submit(sb.dataset.sjsub); return }
       const pdb = e.target.closest('[data-sjpd]'); if (pdb) { const d = find(pdb.dataset.sjpd); if (d && !d.pending) printDone(d); return }
+      const ex = e.target.closest('[data-sjex]'); if (ex) { const d = find(ex.dataset.sjex); if (d && !d.pending) openExport(d); return }
       const pr = e.target.closest('[data-sjpr]'); if (pr) { const d = find(pr.dataset.sjpr); if (d && !d.pending) printDoc(d) }
     });
   });

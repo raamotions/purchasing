@@ -191,3 +191,18 @@ details.sj>summary{flex-wrap:wrap}
 .sj-add{background:#fff4d6;color:#a06a00}
 .sj-hd dd{-webkit-user-select:text;user-select:text}
 .sj-sbt .sj-del{color:var(--bad)}
+/* SECURITY: kotak karyawan (abu-abu = di kantor, hijau = izin keluar, merah = telat) */
+.sq-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;margin:16px 0 8px}
+.sq-box{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:96px;padding:12px 10px;border-radius:14px;border:2px solid transparent;font:inherit;text-align:center;cursor:pointer;transition:transform .12s,box-shadow .12s;width:100%}
+.sq-box:hover{transform:translateY(-2px);box-shadow:0 6px 16px rgba(0,0,0,.14)}
+.sq-nm{font-size:15px;line-height:1.25;word-break:break-word}
+.sq-st{font-size:12px;opacity:.85}
+.sq-rs{font-size:12px;opacity:.9;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sq-cd{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:.5px}
+.sq-box.in{background:#e3e6ea;color:#4b5563;border-color:#cdd2d9}
+.sq-box.out{background:#dff5e6;color:#14663a;border-color:#3fb872}
+.sq-box.late{background:#fde8e8;color:#b42323;border-color:#e25555;animation:sqBlink 1.2s ease-in-out infinite}
+@keyframes sqBlink{50%{box-shadow:0 0 0 4px rgba(226,85,85,.25)}}
+.sq-box.sq-add{background:transparent;color:var(--pri2);border:2px dashed var(--pri);font-size:38px;font-weight:300;line-height:1}
+.sq-box.sq-add:hover{background:var(--soft)}
+.sq-late{color:#d32f2f}
