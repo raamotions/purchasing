@@ -9,7 +9,6 @@
 let secEmp = [], secLog = []; // diisi listener Firestore (lazyOn di script.js) atau localStorage (mode lokal)
 (function () {
   'use strict';
-  TT.sq = ['Security', 'Izin keluar kantor karyawan: timer, alasan, dan rekap izin'];
   const KE = 'pp_secemp', KL = 'pp_seclog';
   const SF = ['#sqQ', '#sqFrom', '#sqTo'];
   let cur = null, tick = 0; // cur = karyawan yang sedang dibuka di popup
