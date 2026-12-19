@@ -390,7 +390,7 @@
   // Print A4: barang diisi sebanyak mungkin ke satu lembar sampai tepat di atas "Tertanda"; sisanya baru pindah ke lembar berikutnya (diukur langsung di browser)
   function sheetKit(d) {
     const rows = rowsOf(d).filter(r => d.keepAll.has(r.id)), now = Date.now(), box = '<i class="bx"></i>'.repeat(5); // baris abu-abu tidak dicetak
-    const info = `<dl class="info"><div><dt>No. Surat Jalan</dt><dd>: ${esc(sjNo(d))}</dd></div><div><dt>Nama Admin</dt><dd>: ${esc(d.adm || '-')}</dd></div><div><dt>Kode Barang</dt><dd>: ${esc(d.src)}</dd></div></dl>`;
+    const info = `<dl class="info"><div><dt>No. Surat Jalan</dt><dd>: ${esc(sjNo(d))}</dd></div><div><dt>Nama Admin</dt><dd>: ${esc(d.adm || '-')}</dd></div><div><dt>Kode Barang</dt><dd>: ${esc(d.src)}</dd></div><div><dt>Nama Picker</dt><dd>:</dd></div></dl>`; // Nama Picker dikosongkan (diisi manual setelah dicetak)
     const rowHtml = (r, n) => `<tr><td class="c">${n}</td><td>${esc(r.prod)}</td><td>${esc(r.vn || '-')}</td><td class="c ad">${box}<span class="sl">/</span><b>${NF(r.min)}</b></td></tr>`;
     const sheet = () => `<section class="pg"><div class="kop"><h1>Surat Jalan Pengajuan Barang Online</h1><div class="hal">Lembar 1 dari 99</div></div>
         ${info}<div class="th">Tahap ${d.tahap}</div>
