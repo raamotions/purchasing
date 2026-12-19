@@ -119,8 +119,8 @@ function syncTrack(c, m) { if (!m.fromCache) SYNCST.srv = true; m.hasPendingWrit
 let probeAt = 0;
 function syncProbe(force) {
   if (!db || navigator.onLine === false) return;
-  const n = Date.now(); if (!force && n - probeAt < 20000) return; probeAt = n;
-  db.collection('_diag').doc('ping').get({ source: 'server' }).then(() => { SYNCST.srv = true; syncEval() }, e => { if (e && /permission/.test(e.code || '')) failSync(e) });
+  const n = Date.now(); if (n - quotaAt < 10 * 60000 && !force) return; if (!force && n - probeAt < 20000) return; probeAt = n;
+  db.collection('_diag').doc('ping').get({ source: 'server' }).then(() => { SYNCST.srv = true; syncEval() }, e => { if (e && (/permission/.test(e.code || '') || isQuota(e))) failSync(e) });
 }
 function syncBoot() {
   setTimeout(() => syncProbe(true), 1500);
@@ -181,6 +181,7 @@ function toast(t, ms) {
   el.textContent = t; el.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => { el.style.display = 'none' }, ms || 5000);
 }
 let failShown = false;
+let quotaAt = 0; // waktu terakhir kuota habis terdeteksi: selama itu, pengecekan koneksi otomatis dihentikan (tidak menambah beban)
 const isQuota = e => /resource-exhausted/.test((e && e.code) || '') || /quota/i.test((e && e.message) || '');
 const QUOTA_MSG = 'Kuota gratis Firebase hari ini habis (50.000 baca / 20.000 tulis). Pulih otomatis sekitar pukul 15.00 WIB.';
 let persistOK = false; // true jika cache lokal Firestore aktif: data yang belum terkirim tetap aman di perangkat
@@ -210,7 +211,7 @@ function whyText(p) {
 function failSync(e) { // pemberitahuan singkat, tidak berulang (quota: sekali per 15 menit; lainnya: sekali per menit)
   setSync('err');
   if (failShown) return;
-  const c = (e && e.code) || '', q = isQuota(e);
+  const c = (e && e.code) || '', q = isQuota(e); if (q) quotaAt = Date.now();
   failShown = true; setTimeout(() => failShown = false, q ? 15 * 60000 : 60000);
   const keep = persistOK ? ' Data tersimpan di perangkat & terkirim otomatis nanti.' : '';
   if (q) toast('⚠ Kuota Firebase hari ini habis (pulih ±15.00 WIB).' + keep, 7000);
