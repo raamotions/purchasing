@@ -1104,3 +1104,25 @@ $('#cfGrp').addEventListener('click', e => {
 });
 /* ---------- ekspedisi data BigSeller: otomatis dari awalan No. Resi (tombol pilihan dihapus) ---------- */
 function cfBsEksPaint() { }
+/* ---------- klik nomor resi / manifest = langsung tersalin (tanpa ikon salin) ---------- */
+(function () {
+  const HD = /resi|manifest|cek fisik/i, TOK = /^[A-Za-z0-9][A-Za-z0-9\-_.\/]{5,}$/;
+  const cellOf = e => { // sel angka resi/manifest di tabel COD Gagal; kolom ditentukan dari judul kolomnya
+    const t = e.target; if (!t || !t.closest || t.closest('button,input,select,textarea,a,summary,label,[data-cfwhy],[data-cfket]')) return null;
+    const td = t.closest('td'); if (!td) return null;
+    const tb = td.closest('table'), th = tb && tb.tHead && tb.tHead.rows[0] && tb.tHead.rows[0].cells[td.cellIndex];
+    if (!th || !HD.test(th.textContent)) return null;
+    const v = td.textContent.trim(); return TOK.test(v) ? { td, v } : null;
+  };
+  const legacy = (v, ok) => { const a = document.createElement('textarea'); a.value = v; a.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(a); a.select(); let r = false; try { r = document.execCommand('copy') } catch (x) { } a.remove(); if (r) ok() };
+  const copy = v => { const ok = () => toast('Nomor ' + v + ' disalin'); try { navigator.clipboard.writeText(v).then(ok, () => legacy(v, ok)) } catch (x) { legacy(v, ok) } };
+  [$('#cfGrp'), $('#cfCmp')].forEach(el => {
+    if (!el) return;
+    el.addEventListener('click', e => { // fase capture: lebih dulu daripada "scan sekarang" / buka-tutup grup
+      if (cfSel.size || Date.now() - cfLP < 800) return; // mode tandai banyak baris tetap seperti biasa
+      const c = cellOf(e); if (!c) return;
+      e.preventDefault(); e.stopPropagation(); copy(c.v);
+    }, true);
+    el.addEventListener('mouseover', e => { const c = cellOf(e); if (c && !c.td.title) { c.td.style.cursor = 'pointer'; c.td.title = 'Klik untuk menyalin nomor' } });
+  });
+})();

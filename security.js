@@ -2,8 +2,9 @@
    - Kotak per karyawan: abu-abu = di dalam kantor, hijau = izin keluar (countdown HH:MM:SS), merah = telat (hitung naik).
    - Klik kotak abu-abu -> isi timer (menit) + alasan (opsional) -> OK. Klik kotak hijau/merah -> "Apakah si ... sudah kembali?" -> Sudah = masuk data di bawah.
    - Kotak (+) menambah karyawan. Filter: nama karyawan + tanggal dari / sampai (menghitung berapa kali izin).
-   - Waktu Izin yang dicatat = sisa countdown saat kembali (izin 10 menit, kembali menit ke-7 -> 00:03:00);
-     bila kembali melewati waktu -> "Telat HH:MM:SS" berwarna merah. Lama izin sebenarnya (used) & waktu yang diberi (plan) tetap tersimpan di datanya.
+   - Waktu Izin yang dicatat = waktu BERJALAN sejak izin sampai kembali (timer 10 menit, kembali setelah 2 menit -> 00:02:00);
+     bila kembali melewati waktu, tetap tampil waktu berjalan + keterangan "Telat HH:MM:SS" berwarna merah. Waktu yang diberi (plan) & sisa tetap tersimpan di datanya.
+   - Tombol Hapus (rekap izin & karyawan) hanya terlihat oleh Owner & Developer.
    - Data: koleksi Firestore "secemp" (karyawan + status izin yang sedang berjalan, dibagi ke semua perangkat) dan "seclog" (rekap izin).
      Mode lokal: localStorage "pp_secemp" / "pp_seclog". */
 let secEmp = [], secLog = []; // diisi listener Firestore (lazyOn di script.js) atau localStorage (mode lokal)
@@ -57,7 +58,9 @@ let secEmp = [], secLog = []; // diisi listener Firestore (lazyOn di script.js) 
   function startTick() { if (tick) return; tick = setInterval(tickOnce, 1000) }
 
   /* ---------- tabel data izin ---------- */
-  const wait = r => r.late ? `<b class="sq-late">Telat ${hms(r.lateS)}</b>` : hms(r.remS);
+  // waktu BERJALAN (bukan sisa): data baru punya 'used'; data lama dihitung dari plan - sisa (atau plan + telat)
+  const usedS = r => r.used != null ? r.used : (r.late ? (r.plan || 0) + (r.lateS || 0) : Math.max(0, (r.plan || 0) - (r.remS || 0)));
+  const wait = r => hms(usedS(r)) + (r.late ? `<div><b class="sq-late">Telat ${hms(r.lateS)}</b></div>` : '');
   const canDel = () => !!me && hasRole('Owner'); // hapus rekap izin: Owner & Dev (tercatat di History, bisa dipulihkan)
   const tbl = list => { const dl = canDel(); return `<div class="tw"><table style="min-width:560px"><thead><tr><th style="width:60px">No.</th><th>Nama Karyawan</th><th>Waktu Izin</th><th>Alasan</th>${dl ? '<th style="width:90px"></th>' : ''}</tr></thead><tbody>${list.map((r, i) =>
     `<tr><td>${i + 1}</td><td><b>${esc(r.name)}</b><div class="tm">${hm(r.at)} – ${hm(r.ts)}</div></td><td>${wait(r)}</td><td>${r.reason ? esc(r.reason) : '<span class="tm">-</span>'}</td>${dl ? `<td class="nw"><button type="button" class="btn ghost sm sq-del" data-sqdel="${esc(r.id)}">Hapus</button></td>` : ''}</tr>`).join('')}</tbody></table></div>` };
@@ -90,7 +93,7 @@ let secEmp = [], secLog = []; // diisi listener Firestore (lazyOn di script.js) 
   const open = id => { $s(id).hidden = false };
   const close = id => { $s(id).hidden = true };
   function openOut(e) { // karyawan di kantor -> izin keluar
-    cur = e.id; $s('sqoTitle').textContent = e.name; $s('sqoMin').value = ''; $s('sqoWhy').value = ''; msg('#sqoMsg', ''); open('sqomdl'); setTimeout(() => $s('sqoMin').focus(), 50);
+    cur = e.id; $s('sqoDel').hidden = !canDel(); $s('sqoTitle').textContent = e.name; $s('sqoMin').value = ''; $s('sqoWhy').value = ''; msg('#sqoMsg', ''); open('sqomdl'); setTimeout(() => $s('sqoMin').focus(), 50);
   }
   function openBack(e) { // karyawan sedang izin -> sudah kembali?
     cur = e.id; $s('sqbText').textContent = 'Apakah si ' + e.name + ' sudah kembali?'; open('sqbmdl');
@@ -117,6 +120,7 @@ let secEmp = [], secLog = []; // diisi listener Firestore (lazyOn di script.js) 
     secEmp.push(e); save('secemp', e); close('samdl'); renderGrid();
   }
   function doDel() {
+    if (!canDel()) return;
     const e = secEmp.find(x => x.id === cur); if (!e) return;
     close('sqomdl');
     askYN('Hapus karyawan ' + e.name + ' dari daftar Security? Rekap izin yang sudah tercatat tetap ada.', () => { secEmp = secEmp.filter(x => x.id !== e.id); drop('secemp', e.id); renderGrid() });
@@ -140,7 +144,7 @@ let secEmp = [], secLog = []; // diisi listener Firestore (lazyOn di script.js) 
     const b = ev.target.closest('[data-sqdel]'); if (!b || !canDel()) return;
     const r = secLog.find(x => x.id === b.dataset.sqdel); if (!r) return;
     askYN('Hapus izin ' + r.name + ' (' + fmt(r.ts) + ' ' + hm(r.at) + ' – ' + hm(r.ts) + ')? Data masuk menu History dan bisa dipulihkan dari sana.', () => {
-      const ops = [logH('SECURITY', 'hapus', r.name + ' · izin keluar ' + fmt(r.ts) + ' ' + hm(r.at) + ' – ' + hm(r.ts) + (r.late ? ' · telat ' + hms(r.lateS) : ' · sisa ' + hms(r.remS)) + (r.reason ? ' · ' + r.reason : ''), [{ c: 'seclog', b: r, a: null }])];
+      const ops = [logH('SECURITY', 'hapus', r.name + ' · izin keluar ' + fmt(r.ts) + ' ' + hm(r.at) + ' – ' + hm(r.ts) + (' · lama ' + hms(usedS(r)) + (r.late ? ' · telat ' + hms(r.lateS) : '')) + (r.reason ? ' · ' + r.reason : ''), [{ c: 'seclog', b: r, a: null }])];
       secLog = secLog.filter(x => x.id !== r.id);
       if (db) commit(ops.concat([['seclog', 'del', r.id]])); else { commit(ops); store.set(KL, secLog) }
       renderLog(); toast('Data izin ' + r.name + ' dihapus.');
