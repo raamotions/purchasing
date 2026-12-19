@@ -104,6 +104,31 @@ function setSync(s) {
   const e = $('#sync'); e.className = 'sync ' + s;
   e.querySelector('span').textContent = { ok: 'Tersinkron', err: 'Gagal sinkron', loc: 'Mode lokal', wait: 'Menunggu server...' }[s];
 }
+/* ---------- status sinkron terpusat ----------
+   Penyebab lampu sulit hijau di beberapa perangkat: snapshot Firestore TIDAK dikirim ulang saat data di server sama dengan cache perangkat
+   (perubahan "dari cache -> dari server" hanya metadata). Perangkat yang cache-nya sudah terisi pun tertahan "Menunggu server..." selamanya.
+   Sekarang: listener memakai includeMetadataChanges, status dihitung dari SEMUA listener (bukan listener terakhir yang berbunyi),
+   ditambah cek server ringan (1 baca) saat dibuka, saat kembali online / tab aktif, dan tiap 20 detik selama belum hijau. */
+const SYNCST = { srv: false, pend: new Set() }; // srv = sudah ada balasan dari server; pend = koleksi yang masih punya tulisan belum terkirim
+function syncEval() {
+  if (!db) return;
+  if (navigator.onLine === false) return setSync('err');
+  setSync(SYNCST.srv && !SYNCST.pend.size ? 'ok' : 'wait');
+}
+function syncTrack(c, m) { if (!m.fromCache) SYNCST.srv = true; m.hasPendingWrites ? SYNCST.pend.add(c) : SYNCST.pend.delete(c); syncEval() }
+let probeAt = 0;
+function syncProbe(force) {
+  if (!db || navigator.onLine === false) return;
+  const n = Date.now(); if (!force && n - probeAt < 20000) return; probeAt = n;
+  db.collection('_diag').doc('ping').get({ source: 'server' }).then(() => { SYNCST.srv = true; syncEval() }, e => { if (e && /permission/.test(e.code || '')) failSync(e) });
+}
+function syncBoot() {
+  setTimeout(() => syncProbe(true), 1500);
+  setInterval(() => { if (!document.hidden && db && !$('#sync').classList.contains('ok')) { try { db.enableNetwork() } catch (e) { } syncProbe() } }, 20000);
+  addEventListener('online', () => { SYNCST.srv = false; setSync('wait'); try { db.enableNetwork() } catch (e) { } syncProbe(true) });
+  addEventListener('offline', () => { SYNCST.srv = false; syncEval() });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && db && !$('#sync').classList.contains('ok')) syncProbe(true) });
+}
 function loadLocal() {
   products = store.get('pp_products', null) || [
     { id: 'p1', name: 'Kaos Polos', variants: [{ n: 'Biru', c: '#3b82f6' }, { n: 'Merah', c: '#ef4444' }, { n: 'Hitam', c: '#1f2937' }] },
@@ -140,7 +165,7 @@ function commit(ops = []) {
       k === 'del' ? b.delete(ref) : b.set(ref, v);
     });
     const t = setTimeout(() => failSync({ message: 'tidak ada respon dari server, data belum terkirim' }), 12000);
-    b.commit().then(() => { clearTimeout(t); setSync('ok') }).catch(e => { clearTimeout(t); failSync(e) });
+    b.commit().then(() => { clearTimeout(t); SYNCST.srv = true; syncEval() }).catch(e => { clearTimeout(t); failSync(e) });
   }
   return true;
 }
@@ -259,7 +284,7 @@ function startSync() {
     on('requests', (a, fc) => reqs = fixAdm('requests', a, fc).sort((x, y) => y.ts - x.ts));
     on('records', (a, fc) => records = fixAdm('records', a, fc).sort((x, y) => y.ts - x.ts));
     // foto TIDAK lagi dibaca semua sekaligus (satu dokumen foto besar & banyak); diambil satu per satu saat dilihat/diedit (lihat photoLoad)
-    db.collection('admins').onSnapshot(sn => { // dokumen akun harus ber-ID username; salinan berID acak (sisa bug) dihapus otomatis
+    db.collection('admins').onSnapshot({ includeMetadataChanges: true }, sn => { // dokumen akun harus ber-ID username; salinan berID acak (sisa bug) dihapus otomatis
       try {
         if (!sn.metadata.fromCache && me && me.username && !sn.docs.some(d => d.id === me.username)) forceLogout('Akses akun ini telah dihapus oleh pemilik.'); // akun yang dihapus langsung dikeluarkan
         const docs = sn.docs.map(d => ({ id: d.id, data: d.data() })), have = new Set(docs.map(x => x.id));
@@ -268,7 +293,7 @@ function startSync() {
         admins = fixAdm('admins', docs.filter(x => !dup.includes(x)).map(x => x.data), sn.metadata.fromCache); syncMe();
         if (!sn.metadata.fromCache) ensureSuper();
       } catch (e) { console.error('admins', e) }
-      setSync(sn.metadata.fromCache || sn.metadata.hasPendingWrites ? 'wait' : 'ok'); refreshSoon();
+      syncTrack('admins', sn.metadata); refreshSoon();
     }, e => failSync(e));
     on('returns', (a, fc) => returns = fixAdm('returns', a, fc).sort((x, y) => y.ts - x.ts));
     on('rgoods', (a, fc) => rgoods = fixAdm('rgoods', a, fc).sort((x, y) => y.ts - x.ts));
@@ -283,11 +308,18 @@ function startSync() {
       cfData = a.find(x => x.id === 'cfdata') || null; hitData = a.find(x => x.id === 'hitung') || null; const w = a.find(x => x.id === 'wa'); if (w && Array.isArray(w.nums)) { waNums = w.nums; store.set('pp_wa', waNums) } const w2 = a.find(x => x.id === 'waadm'); if (w2 && w2.map) { window.waAdmMap = w2.map; store.set('pp_waadm', w2.map) } applyRole() });
     lazyOn('downloads', (a, fc) => downloads = fixAdm('downloads', a, fc).sort((x, y) => y.ts - x.ts));
     lazyOn('hlog', (a, fc) => hlog = fixAdm('hlog', a, fc).sort((x, y) => y.ts - x.ts));
+    syncBoot();
   } catch (e) { db = null; loadLocal(); setSync('err'); refresh() }
 }
 /* ---------- listener Firestore: fsOn = langsung aktif, lazyOn + lazyEnsure = aktif saat dibutuhkan ---------- */
 function fsOn(c, fn) {
-  return db.collection(c).onSnapshot(s => { try { fn(s.docs.map(d => d.data()), s.metadata.fromCache) } catch (e) { console.error(c, e) } setSync(s.metadata.fromCache || s.metadata.hasPendingWrites ? 'wait' : 'ok'); refreshSoon() }, e => failSync(e));
+  let first = true, was = true; // was = snapshot sebelumnya berasal dari cache
+  return db.collection(c).onSnapshot({ includeMetadataChanges: true }, s => {
+    const m = s.metadata;
+    // data digambar ulang hanya bila benar-benar berubah, pertama kali, atau saat peralihan cache -> server (perubahan metadata saja tidak memicu gambar ulang)
+    if (first || (was && !m.fromCache) || s.docChanges().length) { first = false; try { fn(s.docs.map(d => d.data()), m.fromCache) } catch (e) { console.error(c, e) } refreshSoon() }
+    was = m.fromCache; syncTrack(c, m);
+  }, e => failSync(e));
 }
 const LAZY = {}; // koleksi -> { fn, on, ready }
 const lazyOn = (c, fn) => { LAZY[c] = { fn, on: false, ready: false } };
@@ -1750,11 +1782,12 @@ function applyDocs(docs) { // kembalikan tiap dokumen ke kondisi "sebelum"
   const ops = [];
   docs.forEach(d => {
     if (d.c === 'sjs') { if (!d.b && d.a) return; if (d.b && window.sjRestore) window.sjRestore(d.b.id, d.b.u, d.b.ids); return } // surat jalan (Gudang Sukses / Picker): dipulihkan lewat gudangsukses.js
-    const arr = d.c === 'requests' ? reqs : d.c === 'records' ? records : d.c === 'downloads' ? downloads : d.c === 'returns' ? returns : d.c === 'pstock' ? pstock : d.c === 'rgoods' ? rgoods : null; if (!arr) return;
+    const arr = d.c === 'requests' ? reqs : d.c === 'records' ? records : d.c === 'downloads' ? downloads : d.c === 'returns' ? returns : d.c === 'pstock' ? pstock : d.c === 'rgoods' ? rgoods : d.c === 'seclog' ? secLog : null; if (!arr) return;
     if (!d.b) { if (d.a) { const j = arr.findIndex(x => x.id === d.a.id); if (j >= 0) arr.splice(j, 1); ops.push([d.c, 'del', d.a.id]) } return } // data yang dibuat oleh perubahan itu dibatalkan
     const i = arr.findIndex(x => x.id === d.b.id), o = cl(d.b);
     i >= 0 ? arr[i] = o : arr.push(o); ops.push([d.c, 'set', o]);
   });
+  if (!db && docs.some(d => d.c === 'seclog')) store.set('pp_seclog', secLog); // mode lokal
   return ops;
 }
 function restoreH(id) {

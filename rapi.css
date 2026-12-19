@@ -206,3 +206,5 @@ details.sj>summary{flex-wrap:wrap}
 .sq-box.sq-add{background:transparent;color:var(--pri2);border:2px dashed var(--pri);font-size:38px;font-weight:300;line-height:1}
 .sq-box.sq-add:hover{background:var(--soft)}
 .sq-late{color:#d32f2f}
+
+.sq-del{color:var(--bad)}

@@ -19,7 +19,7 @@ nav button.on{background:var(--card);color:var(--pri2)}
 .ph p{margin:3px 0 0;font-size:13px;opacity:.88}
 .sync{cursor:pointer;display:flex;align-items:center;gap:7px;font-size:12px;background:rgba(255,255,255,.2);padding:6px 12px;border-radius:20px;white-space:nowrap}
 .sync i{width:8px;height:8px;border-radius:50%;background:#d3dbe9}
-.sync.ok i{background:#5ee29a}.sync.err i{background:#ff8f8f}.sync.wait i{background:#ffd27a}
+.sync.ok i{background:#2ee287;box-shadow:0 0 0 3px rgba(46,226,135,.35),0 0 8px #2ee287}.sync.err i{background:#ff8f8f}.sync.wait i{background:#ffd27a}
 
 /* halaman */
 main{max-width:1120px;margin:-34px auto 0;padding:0 20px 56px;position:relative;z-index:2}

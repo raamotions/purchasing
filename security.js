@@ -58,8 +58,9 @@ let secEmp = [], secLog = []; // diisi listener Firestore (lazyOn di script.js) 
 
   /* ---------- tabel data izin ---------- */
   const wait = r => r.late ? `<b class="sq-late">Telat ${hms(r.lateS)}</b>` : hms(r.remS);
-  const tbl = list => `<div class="tw"><table style="min-width:560px"><thead><tr><th style="width:60px">No.</th><th>Nama Karyawan</th><th>Waktu Izin</th><th>Alasan</th></tr></thead><tbody>${list.map((r, i) =>
-    `<tr><td>${i + 1}</td><td><b>${esc(r.name)}</b><div class="tm">${hm(r.at)} – ${hm(r.ts)}</div></td><td>${wait(r)}</td><td>${r.reason ? esc(r.reason) : '<span class="tm">-</span>'}</td></tr>`).join('')}</tbody></table></div>`;
+  const canDel = () => !!me && hasRole('Owner'); // hapus rekap izin: Owner & Dev (tercatat di History, bisa dipulihkan)
+  const tbl = list => { const dl = canDel(); return `<div class="tw"><table style="min-width:560px"><thead><tr><th style="width:60px">No.</th><th>Nama Karyawan</th><th>Waktu Izin</th><th>Alasan</th>${dl ? '<th style="width:90px"></th>' : ''}</tr></thead><tbody>${list.map((r, i) =>
+    `<tr><td>${i + 1}</td><td><b>${esc(r.name)}</b><div class="tm">${hm(r.at)} – ${hm(r.ts)}</div></td><td>${wait(r)}</td><td>${r.reason ? esc(r.reason) : '<span class="tm">-</span>'}</td>${dl ? `<td class="nw"><button type="button" class="btn ghost sm sq-del" data-sqdel="${esc(r.id)}">Hapus</button></td>` : ''}</tr>`).join('')}</tbody></table></div>` };
   function filtered() {
     const q = $s('sqQ').value.trim().toLowerCase(), f = $s('sqFrom').value, t = $s('sqTo').value;
     return secLog.filter(r => (!q || (r.name || '').toLowerCase().includes(q)) && (!f || dayWIB(r.ts) >= f) && (!t || dayWIB(r.ts) <= t)).sort((a, b) => b.ts - a.ts);
@@ -134,7 +135,17 @@ let secEmp = [], secLog = []; // diisi listener Firestore (lazyOn di script.js) 
   $s('sqbYes').onclick = doBack; $s('sqbNo').onclick = () => close('sqbmdl');
   $s('sqaOk').onclick = doAdd; $s('sqaNo').onclick = () => close('samdl');
   $s('sqaName').addEventListener('keydown', ev => { if (ev.key === 'Enter') doAdd() });
-  $s('sqGrp').addEventListener('click', ev => { const s = ev.target.closest('summary'); if (s) { const d = s.parentElement; sqOpen[d.dataset.k] = !d.open } });
+  $s('sqGrp').addEventListener('click', ev => {
+    const s = ev.target.closest('summary'); if (s) { const d = s.parentElement; sqOpen[d.dataset.k] = !d.open; return }
+    const b = ev.target.closest('[data-sqdel]'); if (!b || !canDel()) return;
+    const r = secLog.find(x => x.id === b.dataset.sqdel); if (!r) return;
+    askYN('Hapus izin ' + r.name + ' (' + fmt(r.ts) + ' ' + hm(r.at) + ' – ' + hm(r.ts) + ')? Data masuk menu History dan bisa dipulihkan dari sana.', () => {
+      const ops = [logH('SECURITY', 'hapus', r.name + ' · izin keluar ' + fmt(r.ts) + ' ' + hm(r.at) + ' – ' + hm(r.ts) + (r.late ? ' · telat ' + hms(r.lateS) : ' · sisa ' + hms(r.remS)) + (r.reason ? ' · ' + r.reason : ''), [{ c: 'seclog', b: r, a: null }])];
+      secLog = secLog.filter(x => x.id !== r.id);
+      if (db) commit(ops.concat([['seclog', 'del', r.id]])); else { commit(ops); store.set(KL, secLog) }
+      renderLog(); toast('Data izin ' + r.name + ' dihapus.');
+    });
+  });
   SF.forEach(x => { const el = $s(x.slice(1)); el.addEventListener('input', renderLog); el.addEventListener('change', renderLog) });
   $s('sqReset').onclick = () => { SF.forEach(x => $s(x.slice(1)).value = ''); renderLog() };
   // daftar nama untuk saran pencarian
