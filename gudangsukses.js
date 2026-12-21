@@ -119,6 +119,8 @@
     const rows = [...new Set(ids)].map(id => rmap.get(id)).filter(r => r && gOf(r) === d.gk).map(r => ({ id: r.id, prod: r.prod, vn: r.vn, vc: r.vc, min: r.min, ada: r.ada || 0 }));
     return rows.sort((a, b) => coll.compare(a.prod || '', b.prod || '') || coll.compare(a.vn || '', b.vn || ''));
   }
+  // nomor asli barang = urutan di daftar LENGKAP surat jalan (sama dengan nomor di Picker Gudang), sehingga hasil cetak seorang Picker bisa melompat (mis. 2, 4, 5)
+  const numOf = rows => new Map(rows.map((r, i) => [r.id, i + 1]));
   const snap = r => ({ id: r.id, prod: r.prod, vn: r.vn, vc: r.vc, min: r.min });
   // status print (Print / Print Done) milik satu surat jalan Picker: ditulis ke hasil submit Picker itu saja (surat jalan Picker lain tidak terpengaruh)
   const stPatch = (d, v) => { const x = (d.subList || [])[0]; if (!x) return []; const id = x.sid || d.id; return [d.legacy || x.legacy ? Object.assign({ id }, v) : { id, subs: { [d.pu || x.u]: v } }] };
@@ -180,7 +182,7 @@
   // tombol hapus per surat jalan dihilangkan: surat jalan hanya hilang bila barangnya dihapus di menu Pengajuan
 
   function docHtml(d, page) {
-    const rows = rowsOf(d);
+    const rows = rowsOf(d), nm = numOf(rows);
     let body, foot = '';
     if (page === 'pk') {
       const add = new Set(d.mine ? d.mine.pend : []), newS = new Set(d.newIds || []), editable = !d.mine || add.size > 0, mk = new Set(d.mine ? d.mine.keep : []);
@@ -188,7 +190,7 @@
       const show = editable ? rows : rows.filter(r => mk.has(r.id)), nKeep = rows.filter(r => !rm.has(r.id) && !old(r)).length;
       const others = d.subList.filter(x => x.u !== uname()).map(pname);
       body = `<thead><tr><th>No.</th><th>Produk</th><th>Varian</th><th>Ada/Diminta</th>${editable ? '<th class="sj-x"></th>' : ''}</tr></thead><tbody>` +
-        show.map((r, i) => `<tr class="${rm.has(r.id) || (old(r) && !mk.has(r.id)) ? 'sj-gray' : ''}${newS.has(r.id) || add.has(r.id) ? ' sj-new' : ''}"><td>${i + 1}</td><td>${esc(r.prod)}${(() => { const o = d.subList.filter(x => x.u !== uname() && !(x.keep || []).includes(r.id)); return o.length ? `<small class="sj-rmby">✕ disilang oleh ${esc(o.map(pname).join(', '))}</small>` : '' })()}</td><td>${varCell(r)}</td><td><span class="sj-blank"></span> / ${NF(r.min)}</td>${editable ? `<td class="sj-x">${old(r) ? '' : rm.has(r.id)
+        show.map((r, i) => `<tr class="${rm.has(r.id) || (old(r) && !mk.has(r.id)) ? 'sj-gray' : ''}${newS.has(r.id) || add.has(r.id) ? ' sj-new' : ''}"><td>${nm.get(r.id)}</td><td>${esc(r.prod)}${(() => { const o = d.subList.filter(x => x.u !== uname() && !(x.keep || []).includes(r.id)); return o.length ? `<small class="sj-rmby">✕ disilang oleh ${esc(o.map(pname).join(', '))}</small>` : '' })()}</td><td>${varCell(r)}</td><td><span class="sj-blank"></span> / ${NF(r.min)}</td>${editable ? `<td class="sj-x">${old(r) ? '' : rm.has(r.id)
           ? `<button type="button" class="sj-vb" data-sjv="${esc(d.dk)}" data-id="${esc(r.id)}" title="Kembalikan barang ini" aria-label="Kembalikan barang ini">✓</button>`
           : `<button type="button" class="sj-xb" data-sjx="${esc(d.dk)}" data-id="${esc(r.id)}" title="Hilangkan dari daftar" aria-label="Hilangkan dari daftar">✕</button>`}</td>` : ''}</tr>`).join('') + '</tbody>';
       const ni = add.size ? `Ada ${add.size} produk baru (kuning) yang masuk dari menu Pengajuan dan sudah digabung ke surat jalan ini. Cek lalu Submit lagi. ` : newS.size ? `Produk berwarna kuning = pengajuan baru yang baru digabung. ` : '';
@@ -201,7 +203,7 @@
         rows.filter(r => !d.hid || d.hid.has(r.id)).map((r, i) => {
           const ks = d.subList.filter(x => (x.keep || []).includes(r.id)), q = d.dk + '|' + r.id, rmv = d.subList.filter(x => !(x.keep || []).includes(r.id));
           const hit = flt.q && ((r.prod || '') + ' ' + (r.vn || '')).toLowerCase().includes(flt.q.toLowerCase());
-          return `<tr class="${!d.pending && !d.keepAll.has(r.id) ? 'sj-gray' : ''}${hit ? ' sj-hit' : ''}${addS.has(r.id) ? ' sj-new' : ''}"><td>${i + 1}</td><td>${esc(r.prod)}${rmv.length ? `<small class="sj-rmby">✕ dihilangkan oleh ${esc(rmv.map(pname).join(', '))}</small>` : ''}</td><td>${varCell(r)}</td><td>${NF(r.ada)}/${NF(r.min)}</td><td class="sj-qc">${ks.length > 1 ? `<button type="button" class="sj-q${openQ[q] ? ' on' : ''}" data-sjq="${esc(q)}" title="Siapa saja Picker yang submit barang ini?" aria-label="Lihat Picker yang submit barang ini">?</button>` : ''}</td></tr>`
+          return `<tr class="${!d.pending && !d.keepAll.has(r.id) ? 'sj-gray' : ''}${hit ? ' sj-hit' : ''}${addS.has(r.id) ? ' sj-new' : ''}"><td>${nm.get(r.id)}</td><td>${esc(r.prod)}${rmv.length ? `<small class="sj-rmby">✕ dihilangkan oleh ${esc(rmv.map(pname).join(', '))}</small>` : ''}</td><td>${varCell(r)}</td><td>${NF(r.ada)}/${NF(r.min)}</td><td class="sj-qc">${ks.length > 1 ? `<button type="button" class="sj-q${openQ[q] ? ' on' : ''}" data-sjq="${esc(q)}" title="Siapa saja Picker yang submit barang ini?" aria-label="Lihat Picker yang submit barang ini">?</button>` : ''}</td></tr>`
             + (ks.length > 1 && openQ[q] ? `<tr class="sj-qr"><td></td><td colspan="4">Disubmit oleh: ${ks.map(x => `<b>${esc(pname(x))}</b> <small>(${hm(x.at)})</small>`).join(', ')}</td></tr>` : '');
         }).join('') + '</tbody>';
       foot = d.pending ? `<div class="sj-ft"><span class="sj-info">Menunggu hasil submit dari Picker Gudang. Tombol Print muncul setelah Picker submit.</span></div>`
@@ -340,9 +342,9 @@
   // Export surat jalan ke PDF / Excel: isinya sama dengan yang dicetak (baris abu-abu / disilang Picker tidak ikut)
   let exDk = '';
   function exData(d) {
-    const rows = rowsOf(d).filter(r => d.keepAll.has(r.id));
+    const all = rowsOf(d), nm = numOf(all), rows = all.filter(r => d.keepAll.has(r.id));
     return { no: sjNo(d), rows, info: [['No. Surat Jalan', sjNo(d)], ['Nama Admin', d.adm || '-'], ['Kode Barang', d.src], ['Tahap', 'Tahap ' + d.tahap]],
-      cols: ['No.', 'Produk', 'Varian', 'Ada', 'Diminta'], body: rows.map((r, i) => [i + 1, r.prod || '', r.vn || '-', Number(r.ada) || 0, Number(r.min) || 0]) };
+      cols: ['No.', 'Produk', 'Varian', 'Ada', 'Diminta'], body: rows.map(r => [nm.get(r.id), r.prod || '', r.vn || '-', Number(r.ada) || 0, Number(r.min) || 0]) };
   }
   function openExport(d) {
     exDk = d.dk; $('#sjxText').textContent = sjNo(d) + ' · ' + (d.adm || '-') + ' · Tahap ' + d.tahap + '. Pilih format file:'; $('#sjxmdl').hidden = false;
@@ -389,7 +391,7 @@
 
   // Print A4: barang diisi sebanyak mungkin ke satu lembar sampai tepat di atas "Tertanda"; sisanya baru pindah ke lembar berikutnya (diukur langsung di browser)
   function sheetKit(d) {
-    const rows = rowsOf(d).filter(r => d.keepAll.has(r.id)), now = Date.now(), box = '<i class="bx"></i>'.repeat(5); // baris abu-abu tidak dicetak
+    const all = rowsOf(d), nm = numOf(all), rows = all.filter(r => d.keepAll.has(r.id)), now = Date.now(), box = '<i class="bx"></i>'.repeat(5); // baris abu-abu tidak dicetak
     const info = `<dl class="info"><div><dt>No. Surat Jalan</dt><dd>: ${esc(sjNo(d))}</dd></div><div><dt>Nama Admin</dt><dd>: ${esc(d.adm || '-')}</dd></div><div><dt>Kode Barang</dt><dd>: ${esc(d.src)}</dd></div><div><dt>Nama Picker</dt><dd>:</dd></div></dl>`; // Nama Picker dikosongkan (diisi manual setelah dicetak)
     const rowHtml = (r, n) => `<tr><td class="c">${n}</td><td>${esc(r.prod)}</td><td>${esc(r.vn || '-')}</td><td class="c ad">${box}<span class="sl">/</span><b>${NF(r.min)}</b></td></tr>`;
     const sheet = () => `<section class="pg"><div class="kop"><h1>Surat Jalan Pengajuan Barang Online</h1><div class="hal">Lembar 1 dari 99</div></div>
@@ -425,7 +427,7 @@
       while (i < rows.length) {
         doc.body.insertAdjacentHTML('beforeend', sheet()); const sec = doc.body.lastElementChild, tb = sec.querySelector('tbody'); let n = 0;
         while (i < rows.length) {
-          tb.insertAdjacentHTML('beforeend', rowHtml(rows[i], i + 1));
+          tb.insertAdjacentHTML('beforeend', rowHtml(rows[i], nm.get(rows[i].id)));
           if (sec.scrollHeight > sec.clientHeight + 1 && n > 0) { tb.lastElementChild.remove(); break }
           i++; n++;
         }
@@ -437,9 +439,19 @@
       document.body.appendChild(f); const w = f.contentWindow; w.document.open(); w.document.write(html); w.document.close(); return f };
     return { frame, paginate, now };
   }
+  let printAt = 0;
   function printDoc(d) {
-    const kit = sheetKit(d), f = kit.frame(), w = f.contentWindow;
-    setTimeout(() => { try { kit.paginate(w.document); w.focus(); w.print() } catch (e) { alert('Browser tidak bisa mencetak dari halaman ini.') } setTimeout(() => f.remove(), 3000) }, 350);
+    // di laptop pratinjau cetak butuh beberapa detik dan halaman cetak harus tetap ada selama pratinjau terbuka (bisa diubah ukuran/margin):
+    // halaman cetak TIDAK lagi dihapus 3 detik setelah print(), tapi menunggu pratinjau ditutup (afterprint); klik ganda dicegah
+    if (Date.now() - printAt < 8000) return toast('Pratinjau cetak sedang disiapkan, mohon tunggu sebentar…');
+    printAt = Date.now(); toast('Menyiapkan pratinjau cetak… (di laptop bisa beberapa detik)', 4000);
+    const kit = sheetKit(d), f = kit.frame(), w = f.contentWindow; let gone = false;
+    const done = () => { if (gone) return; gone = true; printAt = 0; setTimeout(() => f.remove(), 800) };
+    try { w.addEventListener('afterprint', done) } catch (e) { }
+    setTimeout(done, 5 * 60000); // cadangan bila browser tidak memanggil afterprint
+    const fail = () => { alert('Browser tidak bisa mencetak dari halaman ini. Gunakan Export → PDF lalu cetak file PDF-nya.'); done() };
+    const go = () => { try { kit.paginate(w.document); w.focus(); requestAnimationFrame(() => setTimeout(() => { try { w.print() } catch (e) { fail() } }, 150)) } catch (e) { fail() } };
+    setTimeout(() => { const fr = w.document.fonts && w.document.fonts.ready ? w.document.fonts.ready : Promise.resolve(); fr.then(go, go) }, 350);
     patch(stPatch(d, { pr: (d.pr || 0) + 1, prAt: kit.now, prBy: me ? me.name : '' }));
   }
 
