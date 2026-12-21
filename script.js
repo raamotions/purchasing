@@ -128,8 +128,8 @@ function rdFlush() {
   } catch (e) { }
 }
 // pembatas data: koleksi harian hanya memuat N hari terakhir (batas dibulatkan per minggu supaya pencarian sama dan bisa memakai cache lokal). Data lama TETAP ada di server.
-const WIN = { requests: 30, records: 30, hlog: 30 };
-const winOff = () => { try { return localStorage.getItem('pp_winoff') === '1' } catch (e) { return false } };
+const WIN = { requests: 30, records: 30, hlog: 30, sales: 45 }; // sales (data penjualan, 1 dokumen per resi) = koleksi terbesar: dibatasi berdasarkan waktu upload
+const winOff = () => { try { return Date.now() - Number(localStorage.getItem('pp_winoff') || 0) < 2 * 3600000 } catch (e) { return false } }; // "muat semua data lama" hanya berlaku 2 jam, lalu otomatis kembali dibatasi (agar tidak lupa dimatikan)
 const winCut = c => { const d = WIN[c]; if (!d || winOff()) return 0; const W = 7 * 86400000; return Math.floor((Date.now() - d * 86400000) / W) * W };
 const SYNCST = { srv: false, pend: new Set() }; // srv = sudah ada balasan dari server; pend = koleksi yang masih punya tulisan belum terkirim
 function syncEval() {
@@ -204,6 +204,7 @@ function toast(t, ms) {
 }
 let failShown = false;
 // (quotaAt dideklarasikan di atas) waktu terakhir kuota habis terdeteksi: selama itu, pengecekan koneksi otomatis dihentikan (tidak menambah beban)
+const isAssert = e => /INTERNAL ASSERTION/i.test((e && e.message) || ''); // SDK Firestore macet (biasanya efek lanjutan kuota habis / koneksi terputus-sambung berulang)
 const isQuota = e => /resource-exhausted/.test((e && e.code) || '') || /quota/i.test((e && e.message) || '');
 const QUOTA_MSG = 'Kuota gratis Firebase hari ini habis (50.000 baca / 20.000 tulis). Pulih otomatis sekitar pukul 15.00 WIB.';
 let persistOK = false; // true jika cache lokal Firestore aktif: data yang belum terkirim tetap aman di perangkat
@@ -233,16 +234,18 @@ function whyText(p) {
 function failSync(e) { // pemberitahuan singkat, tidak berulang (quota: sekali per 15 menit; lainnya: sekali per menit)
   setSync('err');
   if (failShown) return;
-  const c = (e && e.code) || '', q = isQuota(e); if (q) quotaAt = Date.now();
+  const c = (e && e.code) || '', q = isQuota(e), as = isAssert(e); if (q || as) quotaAt = Date.now();
   failShown = true; setTimeout(() => failShown = false, q ? 15 * 60000 : 60000);
   const keep = persistOK ? ' Data tersimpan di perangkat & terkirim otomatis nanti.' : '';
   if (q) toast('⚠ Kuota Firebase hari ini habis (pulih ±15.00 WIB).' + keep, 7000);
+  else if (as) toast('⚠ Koneksi Firebase terhenti (kemungkinan kuota habis, pulih ±15.00 WIB). Tutup lalu buka lagi aplikasinya setelah itu.' + keep, 8000);
   else if (c.includes('permission')) toast('⚠ Firebase menolak akses. Cek Rules Firestore.', 6000);
   else toast('⚠ Gagal sinkron. Cek koneksi internet.' + keep, 6000);
 }
 const hint = e => {
   const c = (e && e.code) || '';
   if (isQuota(e)) return QUOTA_MSG;
+  if (isAssert(e)) return 'PENYEBAB: koneksi Firebase di perangkat ini macet setelah kuota habis / koneksi terputus. Tutup lalu buka lagi aplikasinya (atau refresh keras). Jika kuota habis, pulih otomatis sekitar pukul 15.00 WIB.';
   if (c.includes('permission')) return 'Penyebab: Rules Firestore menolak. Buka Firestore Database > Rules, isi allow read, write: if true; lalu klik Publish.';
   return 'Penyebab paling umum: (1) Firestore Database belum dibuat, atau dibuat dengan Database ID selain "(default)", atau dengan edisi "Enterprise" (pilih edisi Standard); (2) koneksi ke Firebase diblokir ad-blocker/VPN/jaringan kantor; (3) Rules belum di-Publish.';
 };

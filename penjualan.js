@@ -24,17 +24,17 @@ async function djLoad(force) {
   try {
     // data penjualan sangat banyak (1 dokumen per resi): disimpan di perangkat (IndexedDB), lalu hanya dokumen BARU/BERUBAH yang dibaca dari server. Baca penuh ulang tiap 7 hari atau lewat tombol Muat ulang.
     const pid = (() => { try { return firebase.app().options.projectId } catch (e) { return '' } })(), key = 'sales:' + pid, now = Date.now();
-    const c = force ? null : await djIdbGet(key); let map, full = now, got = 0;
-    if (c && c.pid === pid && Array.isArray(c.docs) && now - c.full < 7 * 86400000) {
+    const cut = winCut('sales'), c = force ? null : await djIdbGet(key); let map, full = now, got = 0; // cut = batas waktu upload (45 hari terakhir); 0 = semua
+    if (c && c.pid === pid && !!c.cut === !!cut && Array.isArray(c.docs) && now - c.full < 7 * 86400000) {
       map = new Map(c.docs.map(x => [x.id, x])); full = c.full;
       const s = await db.collection('sales').where('ts', '>', (c.last || 0) - 3600000).get(); got = s.size;
       s.docs.forEach(d => { const x = d.data(); map.set(x.id || d.id, x) });
     } else {
-      const s = await db.collection('sales').get(); got = s.size; map = new Map(); s.docs.forEach(d => { const x = d.data(); map.set(x.id || d.id, x) });
+      const s = await (cut ? db.collection('sales').where('ts', '>=', cut) : db.collection('sales')).get(); got = s.size; map = new Map(); s.docs.forEach(d => { const x = d.data(); map.set(x.id || d.id, x) });
     }
     if (window.rdAdd) rdAdd('sales', got, map.size);
     sales = Array.from(map.values()); salesLoaded = true; scCache = null;
-    djIdbPut(key, { pid, docs: sales, last: sales.reduce((m, x) => Math.max(m, Number(x.ts) || 0), 0), full });
+    djIdbPut(key, { pid, cut, docs: sales, last: sales.reduce((m, x) => Math.max(m, Number(x.ts) || 0), 0), full });
     return true;
   }
   catch (e) { msg('#djMsg', 'Gagal memuat data penjualan: ' + ((e && (e.code || e.message)) || e) + '. Jika Rules Firestore membatasi koleksi, izinkan koleksi "sales" (allow read, write: if true;) lalu Publish.'); return false }

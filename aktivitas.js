@@ -199,14 +199,14 @@
   function mountReads(after) {
     if ($('#rdCard')) return;
     const el = document.createElement('div'); el.className = 'card'; el.id = 'rdCard';
-    const off = (() => { try { return localStorage.getItem('pp_winoff') === '1' } catch (e) { return false } })();
+    const off = winOff();
     el.innerHTML = `<div class="aktop"><div><h3>Pemakaian Baca Firebase</h3><p class="hint">Perkiraan dokumen yang dibaca dari server per koleksi (gabungan semua perangkat). Dipakai untuk mencari menu yang boros kuota.</p></div>
       <select id="rdDay" aria-label="Pilih hari"><option value="${dayWIB(Date.now())}">Hari ini</option><option value="${dayWIB(Date.now() - DAY)}">Kemarin</option></select></div>
       <div id="rdBody"></div>
-      <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><button type="button" class="btn" id="rdReload">Muat ulang statistik</button><button type="button" class="btn" id="rdWin">${off ? 'Data lama: SEMUA dimuat (klik untuk membatasi 30 hari)' : 'Data dibatasi 30 hari (klik untuk memuat semua data lama di perangkat ini)'}</button></div>`;
+      <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><button type="button" class="btn" id="rdReload">Muat ulang statistik</button><button type="button" class="btn" id="rdWin">${off ? 'Semua data lama dimuat di perangkat ini (otomatis kembali dibatasi dalam 2 jam). Klik untuk membatasi sekarang' : 'Data dibatasi 30 hari (penjualan 45 hari). Klik untuk memuat semua data lama selama 2 jam di perangkat ini'}</button></div>`;
     after.after(el);
     $('#rdDay').onchange = loadReads; $('#rdReload').onclick = loadReads;
-    $('#rdWin').onclick = () => { try { localStorage.setItem('pp_winoff', off ? '0' : '1') } catch (e) { } location.reload() };
+    $('#rdWin').onclick = () => { try { localStorage.setItem('pp_winoff', off ? '0' : String(Date.now())) } catch (e) { } location.reload() };
     loadReads();
   }
 
