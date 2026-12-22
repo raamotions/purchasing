@@ -146,7 +146,7 @@ function syncProbe(force) {
 }
 function syncBoot() {
   setTimeout(() => syncProbe(true), 1500);
-  setInterval(() => { if (!document.hidden && db && !$('#sync').classList.contains('ok')) { try { db.enableNetwork() } catch (e) { } syncProbe() } }, 20000);
+  setInterval(() => { if (!document.hidden && db && !$('#sync').classList.contains('ok') && Date.now() - quotaAt > 10 * 60000) { try { db.enableNetwork() } catch (e) { } syncProbe() } }, 20000); // dihentikan 10 menit saat kuota habis / koneksi macet (panggilan berulang memperparah)
   addEventListener('online', () => { SYNCST.srv = false; setSync('wait'); try { db.enableNetwork() } catch (e) { } syncProbe(true) });
   addEventListener('offline', () => { SYNCST.srv = false; syncEval() });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && db && !$('#sync').classList.contains('ok')) syncProbe(true) });
@@ -231,8 +231,32 @@ function whyText(p) {
   if (k === 'ok') return 'Server Firebase dapat dijangkau dan kuota masih normal, tetapi koneksi realtime tertahan (jaringan lambat/diblokir). Tunggu beberapa detik; jika status tidak berubah jadi "Tersinkron", coba ganti jaringan (Wi-Fi/data seluler) atau nonaktifkan ad-blocker, lalu refresh.';
   return 'Status server: ' + k + m;
 }
+/* ---------- koneksi Firestore macet ("INTERNAL ASSERTION FAILED"): beri tahu & muat ulang otomatis (maks. 2x per 10 menit, mencegah perulangan) ---------- */
+let crashAt = 0;
+function sdkCrash() {
+  const n = Date.now(); if (n - crashAt < 60000 || document.getElementById('crashBox')) return; crashAt = n;
+  const KEY = 'pp_crash'; let h = []; try { h = JSON.parse(sessionStorage.getItem(KEY) || '[]').filter(t => n - t < 10 * 60000) } catch (e) { }
+  const auto = h.length < 2, box = document.createElement('div'); let left = 15, tm = 0;
+  box.id = 'crashBox'; box.setAttribute('role', 'alert');
+  box.style.cssText = 'position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:100000;width:min(94vw,470px);background:#7a1f1f;color:#fff;padding:12px 14px;border-radius:12px;font-size:13px;line-height:1.45;box-shadow:0 8px 28px rgba(0,0,0,.35)';
+  const bs = 'border:0;border-radius:8px;padding:7px 12px;font-weight:700;cursor:pointer;';
+  box.innerHTML = '<b>Koneksi ke server macet di perangkat ini.</b><br>Biasanya akibat kuota Firebase habis atau koneksi putus. Data yang sudah tersimpan aman. Setelah dimuat ulang, ulangi aksi terakhir bila belum masuk.<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button type="button" id="crashGo" style="' + bs + 'background:#fff;color:#7a1f1f">Muat ulang sekarang</button><button type="button" id="crashLater" style="' + bs + 'background:rgba(255,255,255,.18);color:#fff">Nanti</button></div><div id="crashT" style="margin-top:6px;font-size:12px;opacity:.9"></div>';
+  document.body.appendChild(box);
+  const go = () => { try { h.push(Date.now()); sessionStorage.setItem(KEY, JSON.stringify(h)) } catch (e) { } location.reload() };
+  box.querySelector('#crashGo').onclick = go;
+  box.querySelector('#crashLater').onclick = () => { clearInterval(tm); box.remove() };
+  const t = box.querySelector('#crashT');
+  if (auto) { const tick = () => { t.textContent = 'Memuat ulang otomatis dalam ' + left + ' detik…'; if (left-- <= 0) { clearInterval(tm); go() } }; tick(); tm = setInterval(tick, 1000) }
+  else t.textContent = 'Sudah dimuat ulang beberapa kali. Jika masih macet, tunggu kuota pulih (±15.00 WIB) atau tutup semua jendela aplikasi lalu buka satu saja.';
+}
+addEventListener('unhandledrejection', ev => { if (isAssert(ev.reason)) sdkCrash() });
+addEventListener('error', ev => { if (isAssert({ message: ev.message || (ev.error && ev.error.message) })) sdkCrash() });
+// penyimpanan lokal browser (batas ±5 juta karakter): bila hampir penuh, Firestore bisa macet
+const lsChars = () => { try { let n = 0; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); n += k.length + (localStorage.getItem(k) || '').length } return n } catch (e) { return 0 } };
+const lsPct = () => Math.round(lsChars() / 5e6 * 100);
+setTimeout(() => { if (lsPct() >= 85) toast('⚠ Penyimpanan lokal perangkat ini hampir penuh (' + lsPct() + '%). Hapus data situs lalu login ulang bila aplikasi sering macet.', 9000) }, 6000);
 function failSync(e) { // pemberitahuan singkat, tidak berulang (quota: sekali per 15 menit; lainnya: sekali per menit)
-  setSync('err');
+  setSync('err'); if (isAssert(e)) sdkCrash();
   if (failShown) return;
   const c = (e && e.code) || '', q = isQuota(e), as = isAssert(e); if (q || as) quotaAt = Date.now();
   failShown = true; setTimeout(() => failShown = false, q ? 15 * 60000 : 60000);
@@ -3376,6 +3400,7 @@ function applyRole() {
 
 const authMsg = (t, ok) => msg('#aMsg', t, ok);
 function authErr(e, base) { // tampilkan penyebab sebenarnya, bukan selalu "periksa internet"
+  if (isAssert(e)) sdkCrash();
   const c = (e && e.code) || '';
   if (c.includes('permission')) return base + ' Ditolak Rules Firestore: di Firebase Console > Firestore > Rules, izinkan koleksi "admins" (allow read, write: if true;) lalu Publish.';
   if (c === 'timeout' || c.includes('unavailable')) return base + ' Server Firebase tidak merespon (cek internet, VPN/ad-blocker, atau Firestore Database belum dibuat).';
