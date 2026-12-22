@@ -12,6 +12,7 @@
   const ORDER = ['Kode A', 'Kode B', 'Kode AG', 'Aling', 'Kode BG'];
   const LK = 'pp_sjs', DK = 'pp_pkdraft2', SEP = '\t';
   let sjs = [], seen = { pk: {}, gs: {} }, sent = {}, started = false, docs = [], gsDocs = [], draft = store.get(DK, {}), openD = {}, openQ = {};
+  let upNos = {}; // nomor yang sudah dipakai menu Upload Surat Jalan, per tanggal_tahap
   const view = { gs: [], pk: [] }; // surat jalan yang sedang tampil (untuk "Hapus semua")
   const tab = { gs: ORDER[0], pk: ORDER[0] }, seg = { gs: 'today', pk: 'today' }; // seg: Hari Ini / Tanggal Lain
   const flt = { q: '', from: '', to: '', adm: '', th: '' }; // filter khusus Gudang Sukses
@@ -36,6 +37,10 @@
     // surat jalan dibatasi 30 hari (sama dengan Pengajuan, karena surat jalan dibentuk dari Pengajuan); dokumen khusus 'seen' & 'sent' tidak punya ts sehingga dibaca terpisah
     let list = [], sdD = null, snD = null;
     const apply = () => { if (sdD) seen = Object.assign({ pk: {}, gs: {} }, sdD); if (snD) sent = snD; sjs = list; if (window.refreshSoon) refreshSoon() };
+    if (PROJ === 'baru') {
+      const uc = winCut('sjs'), ur = db.collection('sjup');
+      (uc ? ur.where('ts', '>=', uc) : ur).onSnapshot(s => { upNos = {}; s.docs.forEach(d => upNos[d.id] = Object.values(d.data().m || {})); if (window.refreshSoon) refreshSoon() }, e => console.warn('sjup', e.code || e.message));
+    }
     const cut = winCut('sjs'), ref = cut ? db.collection('sjs').where('ts', '>=', cut) : db.collection('sjs');
     ref.onSnapshot(s => { if (window.rdAdd && !s.metadata.fromCache) rdAdd('sjs', s.docChanges().length, s.size); const sd = s.docs.find(d => d.id === 'seen'), sn = s.docs.find(d => d.id === 'sent'); if (sd) sdD = sd.data(); if (sn) snD = sn.data(); list = s.docs.filter(d => d.id !== 'seen' && d.id !== 'sent').map(d => d.data()); apply() },
       e => console.warn('sjs', e.code || e.message));
@@ -104,7 +109,7 @@
     // nomor yang sudah dipakai tetap, yang belum mengisi nomor kosong terkecil
     const g = {}; out.forEach(d => (g[d.day + SEP + d.tahap] = g[d.day + SEP + d.tahap] || []).push(d));
     Object.values(g).forEach(l => {
-      const used = new Set();
+      const used = new Set(upNos[l[0].day + '_' + l[0].tahap] || []);
       l.filter(d => !d.pending).forEach(d => { used.add(d.no); d.subAll.forEach(x => { if (x.no != null) used.add(x.no) }) });
       const free = () => { let n = 1; while (used.has(n)) n++; used.add(n); return n };
       l.filter(d => !d.pending).forEach(d => d.subAll.forEach((x, i) => { if (x.no == null) x.no = i === 0 && !d.subAll.some(y => y !== x && y.no === d.no) ? d.no : free() })); // data lama tanpa nomor per Picker
@@ -371,11 +376,10 @@
       sc.onload = () => ok(); sc.onerror = () => no(new Error('h2c')); document.head.appendChild(sc);
     });
   }
-  function exportPdf(d) {
-    if (!window.jspdf) return alert('Library PDF gagal dimuat. Pastikan terhubung ke internet.');
-    toast('Menyiapkan PDF…');
-    loadH2C().then(() => {
-      const kit = sheetKit(d), f = kit.frame(), w = f.contentWindow;
+  function makePdf(d, src) {
+    if (!window.jspdf) return Promise.reject(new Error('Library PDF gagal dimuat. Pastikan terhubung ke internet.'));
+    return loadH2C().then(() => {
+      const kit = sheetKit(d, src), f = kit.frame(), w = f.contentWindow;
       return new Promise(r => setTimeout(r, 350)).then(() => {
         kit.paginate(w.document);
         const fr = w.document.fonts && w.document.fonts.ready ? w.document.fonts.ready : Promise.resolve();
@@ -388,18 +392,29 @@
               doc.addImage(cv.toDataURL('image/jpeg', 0.95), 'JPEG', 15, 16, 180, 262, undefined, 'FAST'); // margin sama dengan @page cetak (16mm atas, 15mm kiri/kanan)
             });
           });
-          return p.then(() => { doc.save(sjNo(d) + '.pdf'); f.remove() });
-        });
+          return p.then(() => { doc.save(sjNo(d) + '.pdf') });
+        }).finally(() => f.remove());
       });
-    }).catch(() => alert('Gagal membuat PDF. Pastikan terhubung ke internet lalu coba lagi.'));
+    });
   }
+  function exportPdf(d) {
+    toast('Menyiapkan PDF…');
+    makePdf(d).catch(() => alert('Gagal membuat PDF. Pastikan terhubung ke internet lalu coba lagi.'));
+  }
+  // dipakai menu Upload Surat Jalan (uploadsj.js)
+  window.sjMakePdf = makePdf; window.sjName = sjNo;
+  window.sjAppInfo = (day, th, gk) => {
+    build(); const used = []; let no = 0;
+    docs.forEach(d => { if (d.day !== day || d.tahap !== th) return; const n = d.no0 || d.no; if (n) used.push(n); (d.subAll || []).forEach(x => { if (x.no != null) used.push(x.no) }); if (d.gk === gk && !no) no = n });
+    return { used, no };
+  };
   $('#sjxNo').onclick = () => { $('#sjxmdl').hidden = true };
   $('#sjxPdf').onclick = () => { const d = find(exDk); $('#sjxmdl').hidden = true; if (d) exportPdf(d) };
   $('#sjxXls').onclick = () => { const d = find(exDk); $('#sjxmdl').hidden = true; if (d) exportExcel(d) };
 
   // Print A4: barang diisi sebanyak mungkin ke satu lembar sampai tepat di atas "Tertanda"; sisanya baru pindah ke lembar berikutnya (diukur langsung di browser)
-  function sheetKit(d) {
-    const all = rowsOf(d), nm = numOf(all), rows = all.filter(r => d.keepAll.has(r.id)), now = Date.now(), box = '<i class="bx"></i>'.repeat(5); // baris abu-abu tidak dicetak
+  function sheetKit(d, src) {
+    const all = src || rowsOf(d), nm = numOf(all), rows = all.filter(r => d.keepAll.has(r.id)), now = Date.now(), box = '<i class="bx"></i>'.repeat(5); // baris abu-abu tidak dicetak
     const info = `<dl class="info"><div><dt>No. Surat Jalan</dt><dd>: ${esc(sjNo(d))}</dd></div><div><dt>Nama Admin</dt><dd>: ${esc(d.adm || '-')}</dd></div><div><dt>Kode Barang</dt><dd>: ${esc(d.src)}</dd></div><div><dt>Nama Picker</dt><dd>:</dd></div></dl>`; // Nama Picker dikosongkan (diisi manual setelah dicetak)
     const rowHtml = (r, n) => `<tr><td class="c">${n}</td><td>${esc(r.prod)}</td><td>${esc(r.vn || '-')}</td><td class="c ad">${box}<span class="sl">/</span><b>${NF(r.min)}</b></td></tr>`;
     const sheet = () => `<section class="pg"><div class="kop"><h1>Surat Jalan Pengajuan Barang Online</h1><div class="hal">Lembar 1 dari 99</div></div>

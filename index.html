@@ -34,7 +34,7 @@
       <div class="ng" id="ngPacking" data-p="scn,sc,dj"><button type="button" aria-haspopup="true">Packing ▾</button><div class="sub"><button data-t="scn">Scan</button><button data-t="sc">Data Scanner</button><button data-t="dj">Data Penjualan</button></div></div>
       <div class="ng" id="ngRetur" data-p="rt,bd,br,cf"><button type="button" aria-haspopup="true">Retur ▾</button><div class="sub"><button data-t="rt">Input Retur</button><button data-t="bd">Laporan Retur</button><button data-t="br">Barang Retur</button><button data-t="cf">COD Gagal</button></div></div>
       <div class="ng" id="ngProduk" data-p="pr,gd"><button type="button" aria-haspopup="true">Produk ▾</button><div class="sub"><button data-t="pr">Database Produk</button><button data-t="gd">Barang Gudang</button></div></div>
-      <div class="ng" id="ngGudangSukses" data-p="gs,pk"><button type="button" aria-haspopup="true">Gudang Sukses ▾</button><div class="sub"><button data-t="gs">Gudang Sukses</button><button data-t="pk">Picker Gudang</button></div></div>
+      <div class="ng" id="ngGudangSukses" data-p="gs,pk,us"><button type="button" aria-haspopup="true">Gudang Sukses ▾</button><div class="sub"><button data-t="gs">Gudang Sukses</button><button data-t="pk">Picker Gudang</button><button data-t="us">Upload Surat Jalan</button></div></div>
       <button data-t="sq">Security</button>
       <button data-t="hs">History</button>
     </nav>
@@ -627,6 +627,17 @@
     </div>
   </section>
 
+  <!-- UPLOAD SURAT JALAN (Data BARU) -->
+  <section class="sec" id="us">
+    <div class="card">
+      <h3>Upload Surat Jalan</h3>
+      <p class="hint">Tarik PDF hasil export menu Pengajuan. PDF Surat Jalan langsung dibuat dan diunduh dengan nama SJ-DDMMYYYY-Tahap-0001 (tanggal mengikuti tanggal pengajuan).</p>
+      <div class="mgdrop" id="usDrop"><b>Tarik file PDF ke sini</b><span>atau</span><button class="btn sm" type="button" id="usPick">Pilih file</button><small>PDF saja. Boleh banyak file sekaligus.</small><input type="file" id="usFile" accept=".pdf" multiple hidden></div>
+      <div class="msg" id="usMsg"></div>
+      <div id="usList"></div>
+    </div>
+  </section>
+
   <!-- PICKER GUDANG -->
   <section class="sec" id="pk">
     <div class="card">
@@ -1045,9 +1056,10 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="script.js?v=133"></script>
+<script src="script.js?v=134"></script>
 <script src="cod.js?v=41"></script>
-<script src="gudangsukses.js?v=24"></script>
+<script src="gudangsukses.js?v=25"></script>
+<script src="uploadsj.js?v=1"></script>
 <script src="security.js?v=4"></script>
 <script src="penjualan.js?v=6"></script>
 <script src="hitungan.js?v=11"></script>
