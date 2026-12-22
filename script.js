@@ -113,7 +113,14 @@ function setSync(s) {
 // RD.c = dokumen yang diterima dari server (baru/berubah) sejak pengiriman terakhir; RD.sz = jumlah dokumen tiap koleksi. Dikirim tiap 10 menit ke koleksi "readstat" (1 dokumen per hari).
 let quotaAt = 0; // waktu terakhir kuota habis terdeteksi (pengecekan koneksi & pengiriman statistik dihentikan sementara)
 const RD = { c: {}, sz: {}, pf: 0, at: Date.now() };
-function rdAdd(c, n, sz) { if (n > 0) RD.c[c] = (RD.c[c] || 0) + n; if (sz != null) RD.sz[c] = sz }
+const RDL = (() => { try { const x = JSON.parse(localStorage.getItem('pp_rdl') || 'null'); if (x && x.day === dayWIB(Date.now())) return x } catch (e) { } return { day: dayWIB(Date.now()), c: {}, sz: {} } })(); // hitungan baca HARI INI di perangkat ini
+let rdlT = 0;
+function rdAdd(c, n, sz) {
+  if (n > 0) RD.c[c] = (RD.c[c] || 0) + n; if (sz != null) RD.sz[c] = sz;
+  const d = dayWIB(Date.now()); if (RDL.day !== d) { RDL.day = d; RDL.c = {}; RDL.sz = {} }
+  if (n > 0) RDL.c[c] = (RDL.c[c] || 0) + n; if (sz != null) RDL.sz[c] = sz;
+  if (!rdlT) rdlT = setTimeout(() => { rdlT = 0; try { localStorage.setItem('pp_rdl', JSON.stringify(RDL)) } catch (e) { } }, 10000);
+}
 function rdFlush() {
   try {
     if (!db || !window.firebase || Date.now() - quotaAt < 10 * 60000) return;
@@ -128,7 +135,7 @@ function rdFlush() {
   } catch (e) { }
 }
 // pembatas data: koleksi harian hanya memuat N hari terakhir (batas dibulatkan per minggu supaya pencarian sama dan bisa memakai cache lokal). Data lama TETAP ada di server.
-const WIN = { requests: 30, records: 30, hlog: 30, sales: 45 }; // sales (data penjualan, 1 dokumen per resi) = koleksi terbesar: dibatasi berdasarkan waktu upload
+const WIN = { requests: 30, records: 30, hlog: 30, sales: 45, sjs: 30, returns: 90 }; // sales (data penjualan, 1 dokumen per resi) = koleksi terbesar: dibatasi berdasarkan waktu upload
 const winOff = () => { try { return Date.now() - Number(localStorage.getItem('pp_winoff') || 0) < 2 * 3600000 } catch (e) { return false } }; // "muat semua data lama" hanya berlaku 2 jam, lalu otomatis kembali dibatasi (agar tidak lupa dimatikan)
 const winCut = c => { const d = WIN[c]; if (!d || winOff()) return 0; const W = 7 * 86400000; return Math.floor((Date.now() - d * 86400000) / W) * W };
 const SYNCST = { srv: false, pend: new Set() }; // srv = sudah ada balasan dari server; pend = koleksi yang masih punya tulisan belum terkirim
@@ -146,7 +153,7 @@ function syncProbe(force) {
 }
 function syncBoot() {
   setTimeout(() => syncProbe(true), 1500);
-  setInterval(() => { if (!document.hidden && db && !$('#sync').classList.contains('ok')) { try { db.enableNetwork() } catch (e) { } syncProbe() } }, 20000);
+  setInterval(() => { if (!document.hidden && db && !$('#sync').classList.contains('ok') && Date.now() - quotaAt > 10 * 60000) { try { db.enableNetwork() } catch (e) { } syncProbe() } }, 20000); // dihentikan 10 menit saat kuota habis / koneksi macet (panggilan berulang memperparah)
   addEventListener('online', () => { SYNCST.srv = false; setSync('wait'); try { db.enableNetwork() } catch (e) { } syncProbe(true) });
   addEventListener('offline', () => { SYNCST.srv = false; syncEval() });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && db && !$('#sync').classList.contains('ok')) syncProbe(true) });
@@ -231,8 +238,32 @@ function whyText(p) {
   if (k === 'ok') return 'Server Firebase dapat dijangkau dan kuota masih normal, tetapi koneksi realtime tertahan (jaringan lambat/diblokir). Tunggu beberapa detik; jika status tidak berubah jadi "Tersinkron", coba ganti jaringan (Wi-Fi/data seluler) atau nonaktifkan ad-blocker, lalu refresh.';
   return 'Status server: ' + k + m;
 }
+/* ---------- koneksi Firestore macet ("INTERNAL ASSERTION FAILED"): beri tahu & muat ulang otomatis (maks. 2x per 10 menit, mencegah perulangan) ---------- */
+let crashAt = 0;
+function sdkCrash() {
+  const n = Date.now(); if (n - crashAt < 60000 || document.getElementById('crashBox')) return; crashAt = n;
+  const KEY = 'pp_crash'; let h = []; try { h = JSON.parse(sessionStorage.getItem(KEY) || '[]').filter(t => n - t < 10 * 60000) } catch (e) { }
+  const auto = h.length < 2, box = document.createElement('div'); let left = 15, tm = 0;
+  box.id = 'crashBox'; box.setAttribute('role', 'alert');
+  box.style.cssText = 'position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:100000;width:min(94vw,470px);background:#7a1f1f;color:#fff;padding:12px 14px;border-radius:12px;font-size:13px;line-height:1.45;box-shadow:0 8px 28px rgba(0,0,0,.35)';
+  const bs = 'border:0;border-radius:8px;padding:7px 12px;font-weight:700;cursor:pointer;';
+  box.innerHTML = '<b>Koneksi ke server macet di perangkat ini.</b><br>Biasanya akibat kuota Firebase habis atau koneksi putus. Data yang sudah tersimpan aman. Setelah dimuat ulang, ulangi aksi terakhir bila belum masuk.<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button type="button" id="crashGo" style="' + bs + 'background:#fff;color:#7a1f1f">Muat ulang sekarang</button><button type="button" id="crashLater" style="' + bs + 'background:rgba(255,255,255,.18);color:#fff">Nanti</button></div><div id="crashT" style="margin-top:6px;font-size:12px;opacity:.9"></div>';
+  document.body.appendChild(box);
+  const go = () => { try { h.push(Date.now()); sessionStorage.setItem(KEY, JSON.stringify(h)) } catch (e) { } location.reload() };
+  box.querySelector('#crashGo').onclick = go;
+  box.querySelector('#crashLater').onclick = () => { clearInterval(tm); box.remove() };
+  const t = box.querySelector('#crashT');
+  if (auto) { const tick = () => { t.textContent = 'Memuat ulang otomatis dalam ' + left + ' detik…'; if (left-- <= 0) { clearInterval(tm); go() } }; tick(); tm = setInterval(tick, 1000) }
+  else t.textContent = 'Sudah dimuat ulang beberapa kali. Jika masih macet, tunggu kuota pulih (±15.00 WIB) atau tutup semua jendela aplikasi lalu buka satu saja.';
+}
+addEventListener('unhandledrejection', ev => { if (isAssert(ev.reason)) sdkCrash() });
+addEventListener('error', ev => { if (isAssert({ message: ev.message || (ev.error && ev.error.message) })) sdkCrash() });
+// penyimpanan lokal browser (batas ±5 juta karakter): bila hampir penuh, Firestore bisa macet
+const lsChars = () => { try { let n = 0; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); n += k.length + (localStorage.getItem(k) || '').length } return n } catch (e) { return 0 } };
+const lsPct = () => Math.round(lsChars() / 5e6 * 100);
+setTimeout(() => { if (lsPct() >= 85) toast('⚠ Penyimpanan lokal perangkat ini hampir penuh (' + lsPct() + '%). Hapus data situs lalu login ulang bila aplikasi sering macet.', 9000) }, 6000);
 function failSync(e) { // pemberitahuan singkat, tidak berulang (quota: sekali per 15 menit; lainnya: sekali per menit)
-  setSync('err');
+  setSync('err'); if (isAssert(e)) sdkCrash();
   if (failShown) return;
   const c = (e && e.code) || '', q = isQuota(e), as = isAssert(e); if (q || as) quotaAt = Date.now();
   failShown = true; setTimeout(() => failShown = false, q ? 15 * 60000 : 60000);
@@ -3364,7 +3395,7 @@ function syncMe() { // data akun berubah (mis. role diganti pemilik) -> ikut dip
   applyRole();
 }
 function applyRole() {
-  if (db && me && hasRole('Owner')) setTimeout(() => lazyEnsure('scans', 'hlog', 'downloads'), 3000); // ringkasan & dashboard Owner butuh data ini; akun lain memuatnya saat menunya dibuka
+  // (data Scanner / Riwayat / Download tidak lagi dimuat otomatis saat Owner login: dimuat saat menunya dibuka, lihat PAGE_DATA)
   $$('nav button[data-t]').forEach(b => b.style.display = can(b.dataset.t) ? '' : 'none');
   $$('.ng').forEach(g => g.style.display = g.dataset.p.split(',').some(can) ? '' : 'none');
   $('#lockBtn').style.display = can('ow') ? '' : 'none';
@@ -3376,6 +3407,7 @@ function applyRole() {
 
 const authMsg = (t, ok) => msg('#aMsg', t, ok);
 function authErr(e, base) { // tampilkan penyebab sebenarnya, bukan selalu "periksa internet"
+  if (isAssert(e)) sdkCrash();
   const c = (e && e.code) || '';
   if (c.includes('permission')) return base + ' Ditolak Rules Firestore: di Firebase Console > Firestore > Rules, izinkan koleksi "admins" (allow read, write: if true;) lalu Publish.';
   if (c === 'timeout' || c.includes('unavailable')) return base + ' Server Firebase tidak merespon (cek internet, VPN/ad-blocker, atau Firestore Database belum dibuat).';

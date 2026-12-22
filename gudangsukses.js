@@ -33,8 +33,16 @@
   function start() {
     if (started) return; started = true;
     if (!db) { sjs = store.get(LK, []); seen = Object.assign({ pk: {}, gs: {} }, store.get('pp_sjseen', {})); sent = store.get('pp_sjsent', {}); return }
-    db.collection('sjs').onSnapshot(s => { if (window.rdAdd && !s.metadata.fromCache) rdAdd('sjs', s.docChanges().length, s.size); const sd = s.docs.find(d => d.id === 'seen'), sn = s.docs.find(d => d.id === 'sent'); if (sd) seen = Object.assign({ pk: {}, gs: {} }, sd.data()); if (sn) sent = sn.data(); sjs = s.docs.filter(d => d.id !== 'seen' && d.id !== 'sent').map(d => d.data()); if (window.refreshSoon) refreshSoon() },
+    // surat jalan dibatasi 30 hari (sama dengan Pengajuan, karena surat jalan dibentuk dari Pengajuan); dokumen khusus 'seen' & 'sent' tidak punya ts sehingga dibaca terpisah
+    let list = [], sdD = null, snD = null;
+    const apply = () => { if (sdD) seen = Object.assign({ pk: {}, gs: {} }, sdD); if (snD) sent = snD; sjs = list; if (window.refreshSoon) refreshSoon() };
+    const cut = winCut('sjs'), ref = cut ? db.collection('sjs').where('ts', '>=', cut) : db.collection('sjs');
+    ref.onSnapshot(s => { if (window.rdAdd && !s.metadata.fromCache) rdAdd('sjs', s.docChanges().length, s.size); const sd = s.docs.find(d => d.id === 'seen'), sn = s.docs.find(d => d.id === 'sent'); if (sd) sdD = sd.data(); if (sn) snD = sn.data(); list = s.docs.filter(d => d.id !== 'seen' && d.id !== 'sent').map(d => d.data()); apply() },
       e => console.warn('sjs', e.code || e.message));
+    if (cut) { // 'seen' & 'sent' diambil langsung (1 dokumen masing-masing)
+      db.collection('sjs').doc('seen').onSnapshot(d => { if (d.exists) { sdD = d.data(); apply() } }, e => console.warn('sjs seen', e.code || e.message));
+      db.collection('sjs').doc('sent').onSnapshot(d => { if (d.exists) { snD = d.data(); apply() } }, e => console.warn('sjs sent', e.code || e.message));
+    }
   }
   // tulis sebagian field (merge) ke satu atau beberapa surat jalan; subs (hasil tiap Picker) digabung, tidak saling menimpa
   function patch(list) {

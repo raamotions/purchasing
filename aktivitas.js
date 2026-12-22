@@ -8,7 +8,13 @@
   const onPf = () => { const e = $('#pf'); return !!(e && e.classList.contains('on')) };
 
   const NFm = n => Number(n || 0).toLocaleString('id-ID');
+  function renderLocal() { // hitungan baca di perangkat INI (tidak butuh server, jadi tetap tampil walau kuota habis)
+    const el = $('#rdLocal'); if (!el) return;
+    const c = RDL.c || {}, ks = Object.keys(c).sort((x, y) => c[y] - c[x]), tot = ks.reduce((a, k) => a + c[k], 0);
+    el.innerHTML = `<b>Perangkat ini, hari ini: ${NFm(tot)} baca</b>` + (ks.length ? ' · ' + ks.map(k => `${esc(k)} ${NFm(c[k])}`).join(' · ') : ' · belum ada');
+  }
   async function loadReads() {
+    renderLocal();
     const box = $('#rdBody'); if (!box) return;
     if (!db) { box.innerHTML = '<div class="empty">Mode lokal: tidak ada statistik.</div>'; return }
     box.textContent = 'Memuat…';
@@ -29,7 +35,9 @@
     const off = winOff();
     el.innerHTML = `<div class="aktop"><div><h3>Pemakaian Baca Firebase</h3><p class="hint">Perkiraan dokumen yang dibaca dari server per koleksi (gabungan semua perangkat). Dipakai untuk mencari menu yang boros kuota.</p></div>
       <select id="rdDay" aria-label="Pilih hari"><option value="${dayWIB(Date.now())}">Hari ini</option><option value="${dayWIB(Date.now() - DAY)}">Kemarin</option></select></div>
+      <p class="hint" id="rdLocal" style="margin:4px 0 8px"></p>
       <div id="rdBody"></div>
+      <p class="hint" style="margin-top:8px">Penyimpanan lokal perangkat ini: <b>${lsPct()}%</b> terpakai${lsPct() >= 85 ? ' (hampir penuh: hapus data situs bila aplikasi sering macet)' : ''}.</p>
       <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><button type="button" class="btn" id="rdReload">Muat ulang statistik</button><button type="button" class="btn" id="rdWin">${off ? 'Semua data lama dimuat di perangkat ini (otomatis kembali dibatasi dalam 2 jam). Klik untuk membatasi sekarang' : 'Data dibatasi 30 hari (penjualan 45 hari). Klik untuk memuat semua data lama selama 2 jam di perangkat ini'}</button></div>`;
     after.after(el);
     $('#rdDay').onchange = loadReads; $('#rdReload').onclick = loadReads;
