@@ -286,7 +286,7 @@ function refresh() {
   if ($('#br').classList.contains('on')) { brLists(); renderBr() }
   if ($('#pu').classList.contains('on')) renderTable();
   if ($('#dl').classList.contains('on')) renderDl();
-  if ($('#ow').classList.contains('on') && !(owTab === 'role' && roleDirty)) renderOw();
+  if ($('#ow').classList.contains('on') && !(owTab === 'adm' && roleDirty)) renderOw();
   if ($('#rw').classList.contains('on')) renderRw();
   if ($('#bd').classList.contains('on')) renderBd();
   if ($('#sc').classList.contains('on')) renderSc();
@@ -2786,21 +2786,24 @@ async function adminGet(u) {
   return store.get('pp_admins', {})[u] || null;
 }
 /* Akun baru SELALU disimpan di project Data LAMA (bukan Data BARU). Saat sedang di Data BARU, dipakai koneksi cadangan ke project LAMA. */
-function lamaDb() {
-  if (PROJ === 'lama') return db;
-  let a = firebase.apps.find(x => x.name === 'lama');
-  if (!a) { a = firebase.initializeApp(FIREBASE_PROJECTS.lama, 'lama'); try { a.firestore().settings({ experimentalAutoDetectLongPolling: true, merge: true }) } catch (e) { } }
+function projDb(name) { // koneksi ke project tertentu (project yang sedang aktif memakai koneksi utama)
+  if (name === PROJ) return db;
+  let a = firebase.apps.find(x => x.name === name);
+  if (!a) { a = firebase.initializeApp(FIREBASE_PROJECTS[name], name); try { a.firestore().settings({ experimentalAutoDetectLongPolling: true, merge: true }) } catch (e) { } }
   return a.firestore();
 }
-function switchToLama(m) { // pindah ke Data Lama dengan sesi login akun ini, lalu muat ulang
-  try { localStorage.setItem('pp_session_lama', JSON.stringify({ username: m.username, name: m.name, role: m.role, roles: m.roles })); localStorage.setItem('pp_proj', 'lama') } catch (e) { return false }
-  toast('Akun ada di Data Lama. Memuat ulang...', 3000); setTimeout(() => location.reload(), 600); return true;
+const lamaDb = () => projDb('lama');
+function switchToProj(name, m) { // pindah project dengan sesi login akun ini, lalu muat ulang
+  try { localStorage.setItem('pp_session_' + name, JSON.stringify({ username: m.username, name: m.name, role: m.role, roles: m.roles })); localStorage.setItem('pp_proj', name) } catch (e) { return false }
+  toast('Akun ada di Data ' + (name === 'lama' ? 'Lama' : 'Baru') + '. Memuat ulang...', 3000); setTimeout(() => location.reload(), 600); return true;
 }
-async function adminCreate(rec) {
+const switchToLama = m => switchToProj('lama', m);
+async function adminCreate(rec, target) { // target: 'lama' (bawaan) atau 'baru' = project tempat akun disimpan
+  target = target === 'baru' ? 'baru' : 'lama';
   if (db) { // tanpa transaction (transaction sering gagal di jaringan yang membatasi koneksi Firestore)
-    if (PROJ !== 'lama' && (await withTimeout(db.collection('admins').doc(rec.username).get({ source: 'server' }))).exists) throw new Error('exists'); // jangan kembar dengan akun lama di Data Baru
-    const ref = lamaDb().collection('admins').doc(rec.username);
+    const other = target === 'lama' ? 'baru' : 'lama', ref = projDb(target).collection('admins').doc(rec.username);
     if ((await withTimeout(ref.get({ source: 'server' }))).exists) throw new Error('exists');
+    try { if ((await withTimeout(projDb(other).collection('admins').doc(rec.username).get({ source: 'server' }))).exists) throw new Error('exists') } catch (e) { if (e && e.message === 'exists') throw e } // jangan kembar dengan akun di project satunya (bila terjangkau)
     await withTimeout(ref.set(rec));
   } else {
     const a = store.get('pp_admins', {}); if (a[rec.username]) throw new Error('exists');
@@ -3310,12 +3313,24 @@ const permsOf = r => { // halaman baru (belum ada saat pengaturan disimpan) ikut
 const descAll = () => roleList().map(r => roleList().length > 1 ? r + ': ' + descOf(r) : descOf(r)).join(' | ');
 const descOf = r => (rolesCfg && rolesCfg.desc && rolesCfg.desc[r]) || DEF_DESC[r] || '';
 const defRole = () => (rolesCfg && rolesCfg.defRole) || 'Admin';
+const signupRoles = () => { const base = ROLES.filter(r => r !== 'Owner' && r !== 'Tamu'), l = rolesCfg && Array.isArray(rolesCfg.signup) ? base.filter(r => rolesCfg.signup.includes(r)) : base; return l.length ? l : [defRole()] }; // role yang boleh dipilih saat mendaftar (Owner & Tamu tidak pernah bisa dipilih sendiri)
 // satu akun boleh punya beberapa role: a.roles = ['Gudang','Packing']; a.role (role pertama) tetap disimpan agar kompatibel dengan data lama
 const rolesOf = a => { const l = (a && Array.isArray(a.roles) ? a.roles : []).filter(r => ROLES.includes(r) && r !== 'Tamu'); return l.length ? l : [(a && a.role) || 'Admin'] };
 const roleList = () => { if (!me) return ['Tamu']; if (me.username === SUPER.username) return ['Owner']; if (me.username === DEV.username) return ['Dev']; const a = admins.find(x => x.username === me.username); if (a) return rolesOf(a); return db && !me.role && !(me.roles && me.roles.length) ? [] : rolesOf(me) }; // role belum diketahui = belum ada akses (jangan dianggap Admin)
 const hasRole = r => roleList().includes(r) || (r === 'Owner' && roleList().includes('Dev')); // Dev = Owner di semua pemeriksaan role
 const roleName = () => roleList().join(' + ');
-const can = k => k === 'pf' ? !!me : k === 'hs' ? (can('dl') || can('rw')) : hasRole('Owner') || roleList().some(r => permsOf(r).includes(k)); // Owner selalu boleh semua halaman; role ganda = gabungan akses semua rolenya
+const myAcc = () => me ? (admins.find(x => x.username === me.username) || me) : null;
+// akses = role (gabungan bila role ganda), lalu ditimpa pengaturan PER AKUN: a.deny = halaman yang diblokir, a.allow = halaman yang diizinkan khusus akun ini
+const baseCan = (a, k) => rolesOf(a).some(r => permsOf(r).includes(k));
+const effCan = (a, k) => (a.deny || []).includes(k) ? false : (a.allow || []).includes(k) ? true : baseCan(a, k);
+const can = k => {
+  if (k === 'pf') return !!me;
+  if (k === 'hs') return can('dl') || can('rw');
+  if (k === 'sq' && PROJ === 'lama') return false; // menu Security hanya ada di Data BARU
+  if (hasRole('Owner')) return true; // Owner & Dev selalu boleh semua halaman
+  const a = myAcc(); if (a && (a.deny || a.allow)) { if ((a.deny || []).includes(k)) return false; if ((a.allow || []).includes(k)) return true }
+  return roleList().some(r => permsOf(r).includes(k));
+};
 // halaman awal mengikuti tugas utama; menu Retur hanya jadi halaman awal untuk role Retur
 const HOME = [['Owner', 'pg'], ['Dev', 'pg'], ['Picker', 'pg'], ['Adm. Sukses', 'gs'], ['Packing', 'scn'], ['Gudang', 'pr'], ['Retur', 'rt'], ['Security', 'sq'], ['Admin', 'pr']];
 const firstPage = () => { const mine = roleList(), h = HOME.find(([r, p]) => mine.includes(r) && can(p)); return h ? h[1] : ['pg', 'in', 'pu', 'scn', 'pr', 'gd', 'sc', 'dj', 'hg', 'dl', 'rw', 'rt', 'bd', 'br', 'cf', 'gs', 'pk', 'sq'].find(can) };
@@ -3367,7 +3382,13 @@ function authErr(e, base) { // tampilkan penyebab sebenarnya, bukan selalu "peri
   if (c.includes('not-found')) return base + ' Firestore Database belum dibuat di project Firebase.';
   return base + ' Detail: ' + (c || (e && e.message) || 'tidak diketahui');
 }
+function fillSignup() { // pilihan role & data untuk pendaftaran (bawaan: role default, Data LAMA)
+  const rs = signupRoles(), cur = $('#sRole').value, dr = rs.includes(defRole()) ? defRole() : rs[0];
+  $('#sRole').innerHTML = rs.filter(r => r !== 'Security' || $('#sData').value === 'baru').map(r => `<option${(rs.includes(cur) ? cur : dr) === r ? ' selected' : ''}>${r}</option>`).join('');
+  $('#sRoleInfo').textContent = descOf($('#sRole').value);
+}
 function authTab(t) {
+  if (t === 'up') fillSignup();
   $$('.atabs button').forEach(b => b.classList.toggle('on', b.dataset.a === t));
   $('#fLogin').hidden = t !== 'in'; $('#fSignup').hidden = t !== 'up'; authMsg('');
 }
@@ -3378,6 +3399,7 @@ function renderWho() {
 }
 function setMe(m) { me = m; store.set('pp_session', m ? { username: m.username, name: m.name, role: m.role, roles: m.roles } : { guest: true }); $('#auth').hidden = true; renderWho(); applyRole(); refresh() }
 $$('.atabs button').forEach(b => b.onclick = () => authTab(b.dataset.a));
+$('#sData').onchange = fillSignup; $('#sRole').onchange = () => $('#sRoleInfo').textContent = descOf($('#sRole').value);
 $('#who').onclick = () => {
   if (!me) return showAuth('in');
   if (!confirm('Keluar dari akun ' + me.name + '?')) return;
@@ -3397,9 +3419,9 @@ $('#fLogin').onsubmit = async e => {
     // cari akun: username kecil tanpa spasi dulu, lalu variasi lain (data lama yang tersimpan dengan huruf besar / spasi)
     let a = await adminGet(u), key = u;
     if (!a) for (const k of [...new Set([raw.trim(), raw.trim().toLowerCase(), raw.trim().toUpperCase()])]) { if (!k || k === u) continue; const x = await adminGet(k); if (x) { a = x; key = k; break } }
-    if (!a && db && PROJ !== 'lama') { // pendaftar baru tersimpan di Data Lama: cari di sana, bila cocok langsung pindah ke Data Lama
-      let x = null; try { x = (await withTimeout(lamaDb().collection('admins').doc(u).get({ source: 'server' }))).data() || null } catch (e) { }
-      if (x && pwMatch(x, u, p) && switchToLama({ username: x.username || u, name: UN(x.name), role: rolesOf(x)[0], roles: rolesOf(x) })) { $('#lPass').value = ''; return }
+    if (!a && db) { // akun bisa tersimpan di project satunya (Data Lama <-> Data Baru): cari di sana, bila cocok langsung pindah project
+      const other = PROJ === 'lama' ? 'baru' : 'lama'; let x = null; try { x = (await withTimeout(projDb(other).collection('admins').doc(u).get({ source: 'server' }))).data() || null } catch (e) { }
+      if (x && pwMatch(x, u, p) && switchToProj(other, { username: x.username || u, name: UN(x.name), role: rolesOf(x)[0], roles: rolesOf(x) })) { $('#lPass').value = ''; return }
     }
     if (!a) return authMsg('Username tidak ditemukan. Periksa penulisannya (huruf kecil, tanpa spasi).');
     const uu = [...new Set([a.username, key, u])].find(x => x && pwMatch(a, x, p));
@@ -3416,10 +3438,10 @@ $('#fSignup').onsubmit = async e => {
   if (p.length < 4) return authMsg('Password minimal 4 karakter.');
   if (isSys(u)) return authMsg('Username sudah dipakai, pilih yang lain.');
   try {
-    const role = defRole();
-    await adminCreate({ username: u, name, pass: pwHash(u, p), ts: Date.now(), role, roles: [role] });
+    const okR = signupRoles(), role = okR.includes($('#sRole').value) ? $('#sRole').value : okR[0], target = $('#sData').value === 'baru' ? 'baru' : 'lama';
+    await adminCreate({ username: u, name, pass: pwHash(u, p), ts: Date.now(), role, roles: [role] }, target);
     $('#sPass').value = '';
-    if (db && PROJ !== 'lama' && switchToLama({ username: u, name, role, roles: [role] })) return; // akun tersimpan di Data Lama -> masuk ke Data Lama
+    if (db && target !== PROJ && switchToProj(target, { username: u, name, role, roles: [role] })) return; // akun tersimpan di project lain -> masuk ke project itu
     setMe({ username: u, name, role, roles: [role] });
   } catch (err) {
     console.error('signup', err);
@@ -3537,9 +3559,37 @@ function tabAdm(D) {
   R.forEach(r => { const o = get(r.adm || NO_ADM); o.req++; o.pcs += r.min; o.ada += r.ada });
   const L = Object.values(A).sort((a, b) => (!!b.acc - !!a.acc) || b.pcs - a.pcs || a.name.localeCompare(b.name));
   return `<div class="card"><h3>Kontrol Admin</h3><p class="hint">Semua admin yang terdaftar beserta aktivitasnya pada periode terpilih. <b>Hapus akses</b> membuat akun tidak bisa login lagi (data yang pernah diinput tetap tersimpan). <b>Reset password</b> mengganti password admin dengan yang baru.</p>
-  <div class="tw"><table class="ot" style="min-width:900px"><thead><tr><th>Admin</th><th>Role</th><th>Terdaftar</th><th>Pengajuan</th><th>Pcs diajukan</th><th>% Terpenuhi</th><th>Input purchase</th><th>Download</th><th>Aktivitas terakhir</th><th></th></tr></thead><tbody>${L.map(o => `<tr><td><b>${esc(o.name)}</b>${o.acc ? '<div class="tm">@' + esc(o.acc.username) + '</div>' : '<div class="tm">tanpa akun</div>'}</td><td>${o.acc ? roleSel(o.acc) : '-'}</td><td>${o.acc && o.acc.ts ? fmt(o.acc.ts) : '-'}</td><td>${nf(o.req)}</td><td>${nf(o.pcs)}</td><td>${o.pcs ? pc(o.ada, o.pcs) + '%' + pbar(pc(o.ada, o.pcs)) : '-'}</td><td>${nf(o.rec)}</td><td>${nf(o.dl)}</td><td>${o.last ? fmt(o.last) + tm(o.last) : '-'}</td><td class="nw">${o.acc ? `<button class="btn ghost sm" data-owreset="${esc(o.acc.username)}">Reset password</button> ${isSys(o.acc.username) ? '<span class="tag">Akun khusus</span>' : `<button class="btn sm" style="background:var(--bad)" data-owdel="${esc(o.acc.username)}">Hapus akses</button>`}` : ''}</td></tr>`).join('') || '<tr><td colspan="10" class="empty">Belum ada admin.</td></tr>'}</tbody></table></div></div>`;
+  <div class="tw"><table class="ot" style="min-width:900px"><thead><tr><th>Admin</th><th>Role</th><th>Terdaftar</th><th>Pengajuan</th><th>Pcs diajukan</th><th>% Terpenuhi</th><th>Input purchase</th><th>Download</th><th>Aktivitas terakhir</th><th></th></tr></thead><tbody>${L.map(o => `<tr><td><b>${esc(o.name)}</b>${o.acc ? '<div class="tm">@' + esc(o.acc.username) + '</div>' : '<div class="tm">tanpa akun</div>'}</td><td>${o.acc ? roleSel(o.acc) : '-'}</td><td>${o.acc && o.acc.ts ? fmt(o.acc.ts) : '-'}</td><td>${nf(o.req)}</td><td>${nf(o.pcs)}</td><td>${o.pcs ? pc(o.ada, o.pcs) + '%' + pbar(pc(o.ada, o.pcs)) : '-'}</td><td>${nf(o.rec)}</td><td>${nf(o.dl)}</td><td>${o.last ? fmt(o.last) + tm(o.last) : '-'}</td><td class="nw">${o.acc ? `<button class="btn ghost sm" data-owreset="${esc(o.acc.username)}">Reset password</button> ${isSys(o.acc.username) ? '<span class="tag">Akun khusus</span>' : `<button class="btn sm" style="background:var(--bad)" data-owdel="${esc(o.acc.username)}">Hapus akses</button>`}` : ''}</td></tr>`).join('') || '<tr><td colspan="10" class="empty">Belum ada admin.</td></tr>'}</tbody></table></div></div>` + tabAkses() + tabRole();
 }
 const roleSel = a => { if (a.username === DEV.username) return '<span class="tag">Dev</span>'; const cur = rolesOf(a), off = isSys(a.username); return `<div class="rchk" data-owrole="${esc(a.username)}">${ROLES.filter(r => r !== 'Tamu').map(r => `<label class="rc"><input type="checkbox" value="${r}"${cur.includes(r) ? ' checked' : ''}${off ? ' disabled' : ''}>${r}</label>`).join('')}</div>` };
+
+// ---- akses PER AKUN: tiap sel = boleh / tidak boleh membuka halaman; dasarnya role akun, centang yang berbeda dari role disimpan sebagai pengecualian akun itu ----
+function tabAkses() {
+  const L = admins.slice().sort((x, y) => (isSys(y.username) - isSys(x.username)) || x.name.localeCompare(y.name)), ks = Object.keys(PAGES);
+  const cell = (a, k) => {
+    const full = isSys(a.username) || rolesOf(a).some(r => r === 'Owner' || r === 'Dev'), eff = full || effCan(a, k), ov = !full && ((a.deny || []).includes(k) || (a.allow || []).includes(k));
+    const lock = full;
+    return `<td class="acx${ov ? ' ov' : ''}" title="${ov ? 'Pengecualian akun ini (berbeda dari role)' : 'Mengikuti role'}"><input type="checkbox" data-ac="${esc(a.username)}|${k}"${eff ? ' checked' : ''}${lock ? ' disabled' : ''}></td>`;
+  };
+  const rows = L.map(a => { const nOv = (a.deny || []).length + (a.allow || []).length; return `<tr><td class="acn"><b>${esc(a.name)}</b><div class="tm">@${esc(a.username)} · ${esc(rolesOf(a).join(' + '))}</div>${nOv ? `<button type="button" class="lnk" data-acreset="${esc(a.username)}">Kembalikan ke role (${nOv} pengecualian)</button>` : ''}</td>${ks.map(k => cell(a, k)).join('')}</tr>` }).join('');
+  return `<div class="card"><h3>Akses per Akun</h3><p class="hint">Atur menu mana saja yang boleh dibuka <b>tiap akun</b>. Centang = boleh, kosong = tidak boleh. Kotak berlatar kuning = pengecualian khusus akun itu (berbeda dari role-nya); perubahan langsung tersimpan. Owner &amp; Developer selalu penuh. Menu <b>Security</b> hanya aktif di Data BARU. Pembatasan berlaku di tampilan aplikasi.</p>
+  <div class="tw"><table class="ot acm"><thead><tr><th class="acn">Akun</th>${ks.map(k => `<th class="acx" title="${esc(PAGES[k])}">${esc(PAGES[k])}</th>`).join('')}</tr></thead><tbody>${rows || `<tr><td colspan="${ks.length + 1}" class="empty">Belum ada akun.</td></tr>`}</tbody></table></div></div>`;
+}
+async function setAccess(u, k, on) { // simpan pengecualian satu halaman untuk satu akun (bila sama dengan role, pengecualian dihapus)
+  if (isSys(u)) return renderOw();
+  const a = admins.find(x => x.username === u); if (!a || !PAGES[k]) return;
+  const al = (a.allow || []).filter(x => x !== k), dn = (a.deny || []).filter(x => x !== k), base = baseCan(a, k);
+  if (on && !base) al.push(k); else if (!on && base) dn.push(k);
+  const rec = Object.assign({}, a); if (al.length) rec.allow = al; else delete rec.allow; if (dn.length) rec.deny = dn; else delete rec.deny;
+  await saveAcc(rec);
+}
+async function saveAcc(rec) {
+  try {
+    if (db) await withTimeout(db.collection('admins').doc(rec.username).set(rec));
+    else { const o = store.get('pp_admins', {}); o[rec.username] = rec; store.set('pp_admins', o) }
+    admins = admins.map(x => x.username === rec.username ? rec : x); syncMe(); if (!roleDirty) renderOw();
+  } catch (err) { console.error(err); alert('Gagal menyimpan akses: ' + authErr(err, '')); if (!roleDirty) renderOw() }
+}
 async function setRole(u, roles) {
   if (isSys(u)) return renderOw();
   const a = admins.find(x => x.username === u); if (!a) return;
@@ -3548,15 +3598,16 @@ async function setRole(u, roles) {
   try {
     if (db) await withTimeout(db.collection('admins').doc(u).set(rec));
     else { const o = store.get('pp_admins', {}); o[u] = rec; store.set('pp_admins', o) }
-    admins = admins.map(x => x.username === u ? rec : x); syncMe(); renderOw();
+    admins = admins.map(x => x.username === u ? rec : x); syncMe(); if (!roleDirty) renderOw();
   } catch (err) { console.error(err); alert('Gagal mengganti role: ' + authErr(err, '')); renderOw() }
 }
 function tabRole() {
   const cnt = r => r === 'Tamu' ? 'tanpa akun' : admins.filter(a => rolesOf(a).includes(r)).length + ' akun';
-  return `<div class="card"><h3>Role &amp; Hak Akses</h3><p class="hint">Centang halaman yang boleh dibuka tiap role. Role tiap akun diatur di tab <b>Admin &amp; Akses</b>; satu akun boleh punya <b>beberapa role</b> (aksesnya digabung). Owner selalu bisa membuka semua halaman (kolomnya terkunci). Tamu = masuk tanpa akun. Pembatasan ini berlaku di tampilan aplikasi.</p>
+  return `<div class="card"><h3>Role &amp; Hak Akses</h3><p class="hint">Centang halaman yang boleh dibuka tiap role. Role tiap akun dipilih di tabel <b>Kontrol Admin</b> di atas; satu akun boleh punya <b>beberapa role</b> (aksesnya digabung), dan pengecualian per akun diatur di <b>Akses per Akun</b>. Owner selalu bisa membuka semua halaman (kolomnya terkunci). Tamu = masuk tanpa akun. Pembatasan ini berlaku di tampilan aplikasi.</p>
   <div class="tw"><table class="ot" style="min-width:820px"><thead><tr><th>Halaman</th>${ROLES.map(r => `<th style="text-align:center">${r}<div class="tm">${cnt(r)}</div></th>`).join('')}</tr></thead><tbody>${Object.keys(PAGES).map(k => `<tr><td><b>${PAGES[k]}</b></td>${ROLES.map(r => { const on = r === 'Owner' || permsOf(r).includes(k); return `<td style="text-align:center"><input type="checkbox" data-rp="${r}|${k}"${on ? ' checked' : ''}${r === 'Owner' ? ' disabled' : ''}></td>` }).join('')}</tr>`).join('')}</tbody></table></div></div>
   <div class="card"><h3>Tugas tiap role</h3><p class="hint">Teks ini tampil sebagai keterangan saat nama akun di pojok atas diarahkan kursor.</p>${ROLES.map(r => `<label>${r}</label><textarea data-rdesc="${r}" rows="2">${esc(descOf(r))}</textarea>`).join('')}
-  <label>Role default untuk akun yang baru mendaftar</label><select id="owDef">${ROLES.filter(r => r !== 'Tamu').map(r => `<option${defRole() === r ? ' selected' : ''}>${r}</option>`).join('')}</select>
+  <label>Role yang boleh dipilih saat mendaftar</label><div class="rchk" id="owSu">${ROLES.filter(r => r !== 'Owner' && r !== 'Tamu').map(r => `<label class="rc"><input type="checkbox" data-rsu="${r}"${signupRoles().includes(r) ? ' checked' : ''}>${r}</label>`).join('')}</div>
+  <label>Role bawaan (terpilih otomatis di form pendaftaran)</label><select id="owDef">${ROLES.filter(r => r !== 'Tamu').map(r => `<option${defRole() === r ? ' selected' : ''}>${r}</option>`).join('')}</select>
   <div class="foot"><button class="btn ghost" data-rolereset type="button">Kembalikan default</button><button class="btn" data-rolesave type="button">Simpan role &amp; akses</button></div></div>`;
 }
 function saveRoles() {
@@ -3564,7 +3615,8 @@ function saveRoles() {
   $$('#owBody [data-rp]').forEach(c => { const [r, k] = c.dataset.rp.split('|'); if (c.checked || (r === 'Owner' && k === 'ow')) perms[r].push(k) });
   perms.Owner = Object.keys(PAGES); // Owner selalu penuh
   $$('#owBody [data-rdesc]').forEach(t => desc[t.dataset.rdesc] = t.value.trim());
-  rolesCfg = { id: 'roles', perms, desc, defRole: $('#owDef').value || 'Admin', seen: Object.keys(PAGES), upd: Date.now() };
+  const signup = $$('#owBody [data-rsu]').filter(c => c.checked).map(c => c.dataset.rsu);
+  rolesCfg = { id: 'roles', perms, desc, defRole: $('#owDef').value || 'Admin', signup: signup.length ? signup : [$('#owDef').value || 'Admin'], seen: Object.keys(PAGES), upd: Date.now() };
   commit([['settings', 'set', rolesCfg]]); roleDirty = false; applyRole(); renderOw(); alert('Role & hak akses tersimpan.');
 }
 function resetRoles() {
@@ -3974,7 +4026,7 @@ function renderOw() {
   const fx = $('#ow .exf'); if (fx) fx.style.display = (owTab === 'merge' || owTab === 'anom' || owTab === 'daily') ? 'none' : ''; // filter periode tidak berlaku untuk Gabung Data
   if (owTab === 'merge') { if (!$('#mgRoot')) $('#owBody').innerHTML = tabMerge(); mgRender(); return } // jangan digambar ulang tiap data masuk, supaya file yang sudah diupload tidak hilang
   const D = owData();
-  $('#owBody').innerHTML = { sum: tabSum, chart: tabChart, prod: tabProd, adm: tabAdm, rec: tabReco, role: tabRole, merge: tabMerge, anom: window.tabAnom, daily: window.tabDaily }[owTab](D);
+  $('#owBody').innerHTML = { sum: tabSum, prod: tabProd, adm: tabAdm, rec: tabReco, merge: tabMerge, daily: window.tabDaily }[owTab || 'sum'](D);
 }
 // ---- gerbang kode & kontrol akses ----
 function openOw() { if (owOk) return go('ow'); $('#gCode').value = ''; msg('#gMsg', ''); $('#gmdl').hidden = false; $('#gCode').focus() }
@@ -3998,11 +4050,13 @@ $('#owBody').addEventListener('click', e => {
 });
 $('#owBody').addEventListener('change', e => {
   const s = e.target.closest('[data-owsort]'); if (s) { owSort = s.value; renderOw() }
+  const ac = e.target.closest('[data-ac]'); if (ac) { const [u, k] = ac.dataset.ac.split('|'); setAccess(u, k, ac.checked) }
   const rs = e.target.closest('[data-owrole]'); if (rs) setRole(rs.dataset.owrole, [...rs.querySelectorAll('input:checked')].map(c => c.value));
-  if (e.target.closest('[data-rp],[data-rdesc],#owDef')) roleDirty = true;
+  if (e.target.closest('[data-rp],[data-rdesc],#owDef,[data-rsu]')) roleDirty = true;
 });
 $('#owBody').addEventListener('input', e => { if (e.target.closest('[data-rdesc]')) roleDirty = true });
-$('#owBody').addEventListener('click', e => { if (e.target.closest('[data-rolesave]')) saveRoles(); if (e.target.closest('[data-rolereset]')) resetRoles() });
+$('#owBody').addEventListener('click', e => { const rr = e.target.closest('[data-acreset]'); if (rr) { const a = admins.find(x => x.username === rr.dataset.acreset); if (a && confirm('Kembalikan akses @' + a.username + ' mengikuti rolenya?')) { const rec = Object.assign({}, a); delete rec.allow; delete rec.deny; saveAcc(rec) } }
+  if (e.target.closest('[data-rolesave]')) saveRoles(); if (e.target.closest('[data-rolereset]')) resetRoles() });
 async function delAccess(u) {
   if (isSys(u)) return alert('Akun khusus ini dilindungi dan tidak bisa dihapus.');
   const a = admins.find(x => x.username === u); if (!a) return;

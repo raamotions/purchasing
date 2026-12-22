@@ -208,3 +208,12 @@ details.sj>summary{flex-wrap:wrap}
 .sq-late{color:#d32f2f}
 
 .sq-del{color:var(--bad)}
+
+/* Akses per Akun (Gembok > Admin & Akses) */
+.acm{min-width:900px}
+.acm th.acx{font-size:.68rem;min-width:62px;white-space:normal;text-align:center;line-height:1.15;padding:6px 4px}
+.acm td.acx{text-align:center;padding:6px 4px}
+.acm td.acx.ov{background:rgba(250,204,21,.32)}
+.acm .acn{position:sticky;left:0;z-index:1;min-width:190px;background:var(--card);text-align:left}
+.acm td.acn .lnk{display:block;margin-top:3px;font-size:.75rem}
+.acm input[type=checkbox]{width:18px;height:18px}
