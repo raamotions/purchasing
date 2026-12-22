@@ -313,7 +313,7 @@ function refreshSoon() { if (rfT) return; rfT = setTimeout(() => { rfT = 0; refr
 function startSync() {
   if (!FIREBASE_CONFIG || !window.firebase) { loadLocal(); setSync('loc'); refresh(); return }
   try {
-    firebase.initializeApp(FIREBASE_CONFIG); db = firebase.firestore(); db.settings({ experimentalAutoDetectLongPolling: true, merge: true }); setSync('wait');
+    firebase.initializeApp(FIREBASE_CONFIG); db = firebase.firestore(); db.settings({ experimentalAutoDetectLongPolling: true, merge: true }); db = hrRouter(db); setSync('wait');
     // cache lokal (IndexedDB): saat halaman dibuka ulang, data yang tidak berubah dibaca dari perangkat, bukan dari server -> hemat kuota baca
     try { db.enablePersistence({ synchronizeTabs: true }).then(() => persistOK = true).catch(() => { RD.pf = 1 }) } catch (e) {}
     const on = fsOn;
@@ -3336,6 +3336,7 @@ const baseCan = (a, k) => rolesOf(a).some(r => permsOf(r).includes(k));
 const effCan = (a, k) => (a.deny || []).includes(k) ? false : (a.allow || []).includes(k) ? true : baseCan(a, k);
 const can = k => {
   if (k === 'pf') return !!me;
+  if (HR_MODE && !HR_PAGES.includes(k)) return false; // web Hitungan & Retur hanya menu itu
   if (k === 'hs') return can('dl') || can('rw');
   if (k === 'us') return PROJ === 'baru' && can('gs'); // Upload Surat Jalan: hanya Data BARU, mengikuti akses Gudang Sukses
   if (k === 'sq' && PROJ === 'lama') return false; // menu Security hanya ada di Data BARU
