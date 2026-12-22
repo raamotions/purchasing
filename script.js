@@ -371,7 +371,7 @@ const lazyReady = c => !db || !LAZY[c] || LAZY[c].ready;
 const PAGE_DATA = { sq: ['secemp', 'seclog'], scn: ['scans'], sc: ['scans'], cf: ['codfail'], hg: ['hitrec'], dl: ['hlog', 'downloads'], rw: ['hlog', 'downloads'], hs: ['hlog', 'downloads'], ow: ['hlog', 'downloads', 'scans'] };
 
 /* ---------- menu & hamburger ---------- */
-const TT = { us: ['Upload Surat Jalan', 'Ubah PDF Pengajuan menjadi PDF Surat Jalan'], sq: ['Security', 'Izin keluar kantor karyawan: timer, alasan, dan rekap izin'], gs: ['Gudang Sukses', 'Surat jalan pengajuan barang online per kode asal, siap di-print (A4)'], pk: ['Picker Gudang', 'Hilangkan barang yang tidak ada dari daftar, lalu Submit'], hg: ['Hitungan', 'Hitung harga jual per marketplace (Tiktok & Shopee)'], cf: ['COD Gagal', 'Scan retur COD gagal dan cocokkan dengan manifest ekspedisi'], pg: ['Pengajuan', 'Hari ini tampil di atas; hari sebelumnya masuk riwayat per bulan (ganti hari pukul 00.00 WIB)'], in: ['Input Barang Masuk', 'Catat barang yang diterima berdasarkan pengajuan'], pu: ['Purchase', 'Riwayat penerimaan barang'], rt: ['Input Retur', 'Form retur / pengembalian barang'], bd: ['Laporan Retur', 'Hasil input retur marketplace, bisa diedit'], rw: ['Riwayat', 'Riwayat edit & hapus; data lama bisa dipulihkan'], ow: ['Dashboard Khusus', 'Kontrol admin & analisa pemasaran (khusus pemilik)'], dl: ['Download', 'Riwayat export Excel / PDF, bisa difilter dan diexport gabungan'], pr: ['Database Produk', 'Input produk satuan / massal (SKU, varian, Barcode & QR) dan stok produk'], gd: ['Barang Gudang', 'Cek barang retur / cancel yang tersedia sebelum mengajukan lagi'], br: ['Barang Retur', 'Input barang retur; otomatis masuk ke Barang Gudang'], scn: ['Scan', 'Scan Barcode / QR lewat kamera; hasil masuk ke Data Scanner dan hanya terlihat oleh akun yang men-scan'], sc: ['Data Scanner', 'Upload data scan dari Excel (ekspedisi, resi, jam scan, PIC); hari ini tampil di atas, sebelumnya masuk riwayat'], dj: ['Data Penjualan', 'Upload data BigSeller (resi, produk, variasi, jumlah, jasa kirim, marketplace, toko); hanya Owner & Admin'] };
+const TT = { us: ['Upload Surat Jalan', 'Ubah PDF / Excel Pengajuan menjadi PDF Surat Jalan'], sq: ['Security', 'Izin keluar kantor karyawan: timer, alasan, dan rekap izin'], gs: ['Gudang Sukses', 'Surat jalan pengajuan barang online per kode asal, siap di-print (A4)'], pk: ['Picker Gudang', 'Hilangkan barang yang tidak ada dari daftar, lalu Submit'], hg: ['Hitungan', 'Hitung harga jual per marketplace (Tiktok & Shopee)'], cf: ['COD Gagal', 'Scan retur COD gagal dan cocokkan dengan manifest ekspedisi'], pg: ['Pengajuan', 'Hari ini tampil di atas; hari sebelumnya masuk riwayat per bulan (ganti hari pukul 00.00 WIB)'], in: ['Input Barang Masuk', 'Catat barang yang diterima berdasarkan pengajuan'], pu: ['Purchase', 'Riwayat penerimaan barang'], rt: ['Input Retur', 'Form retur / pengembalian barang'], bd: ['Laporan Retur', 'Hasil input retur marketplace, bisa diedit'], rw: ['Riwayat', 'Riwayat edit & hapus; data lama bisa dipulihkan'], ow: ['Dashboard Khusus', 'Kontrol admin & analisa pemasaran (khusus pemilik)'], dl: ['Download', 'Riwayat export Excel / PDF, bisa difilter dan diexport gabungan'], pr: ['Database Produk', 'Input produk satuan / massal (SKU, varian, Barcode & QR) dan stok produk'], gd: ['Barang Gudang', 'Cek barang retur / cancel yang tersedia sebelum mengajukan lagi'], br: ['Barang Retur', 'Input barang retur; otomatis masuk ke Barang Gudang'], scn: ['Scan', 'Scan Barcode / QR lewat kamera; hasil masuk ke Data Scanner dan hanya terlihat oleh akun yang men-scan'], sc: ['Data Scanner', 'Upload data scan dari Excel (ekspedisi, resi, jam scan, PIC); hari ini tampil di atas, sebelumnya masuk riwayat'], dj: ['Data Penjualan', 'Upload data BigSeller (resi, produk, variasi, jumlah, jasa kirim, marketplace, toko); hanya Owner & Admin'] };
 // menu terakhir yang dibuka disimpan per tab browser, supaya refresh halaman tidak kembali ke menu awal
 const PGK = 'pp_lastpage';
 const pageSave = t => { try { if (t && t !== 'ow' && me) sessionStorage.setItem(PGK, JSON.stringify({ u: me.username, t })) } catch (e) { } };
@@ -3747,15 +3747,21 @@ const mgT = t => t == null ? 1e18 : t;
 
 // Baris mentah (hasil baca Excel / PDF) -> daftar bagian tabel. Pola: beberapa baris judul, lalu baris judul kolom (kolom pertama "No."), lalu baris data.
 function mgSections(rows, fname) {
-  const out = []; let pend = [], cur = null;
+  const out = []; let pend = [], cur = null, hdr = false; // hdr = masih di area judul kolom (judul bisa terpotong 2 baris, mis. "Ada /" + "Diminta")
   rows.forEach(raw => {
     const r = raw.map(c => String(c == null ? '' : c).replace(/\s+/g, ' ').trim()), n = r.filter(Boolean).length;
     if (!n) { cur = null; pend = []; return } // baris kosong = pemisah antar tabel
     if (/^no\.?$/i.test(r[0]) && n >= 3) { // baris judul kolom
       let e = r.length; while (e && !r[e - 1]) e--;
+      hdr = true;
       if (cur && !pend.length) return; // judul kolom berulang di halaman PDF berikutnya: tabel yang sama berlanjut
       cur = { file: fname, cols: r.slice(0, e), head: pend.slice(-6), rows: [] }; pend = []; out.push(cur); return;
     }
+    if (cur && hdr && !r[0]) {
+      if (!cur.rows.length) { r.forEach((x, i) => { if (x && i < cur.cols.length) cur.cols[i] = (cur.cols[i] + ' ' + x).trim() }); return } // sambungan judul kolom
+      if (r.every((x, i) => !x || (cur.cols[i] || '').endsWith(x))) return; // sambungan judul yang berulang di halaman berikutnya
+    }
+    hdr = false;
     if (cur) {
       if (/^\d+$/.test(r[0]) && n >= 2) { const c = r.slice(0, cur.cols.length); while (c.length < cur.cols.length) c.push(''); cur.rows.push({ c }); return }
       if (!r[0] && cur.rows.length) { // lanjutan teks sel yang turun ke baris berikutnya

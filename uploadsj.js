@@ -1,4 +1,4 @@
-/* Upload Surat Jalan (khusus Data BARU): drag & drop PDF export Pengajuan -> PDF Surat Jalan (tampilan sama dengan Export PDF di Gudang Sukses)
+/* Upload Surat Jalan (khusus Data BARU): drag & drop PDF / Excel export Pengajuan -> PDF Surat Jalan (tampilan sama dengan Export PDF di Gudang Sukses)
    - Satu Surat Jalan per (tanggal pengajuan, nama admin, kode asal, tahap); nama file SJ-DDMMYYYY-Tahap-0001.pdf
    - Nomor urut per tanggal + tahap, disimpan di koleksi "sjup" agar tidak dobel antar perangkat; file yang sama di-upload ulang = nomor tetap
    - Data Pengajuan / Surat Jalan di aplikasi tidak diubah */
@@ -56,9 +56,9 @@
     for (const f of files) {
       msg('#usMsg', 'Memproses ' + f.name + '…', true);
       try {
-        if (!/\.pdf$/i.test(f.name)) throw new Error('Bukan file PDF.');
-        const gs = parse(await mgFromPdf(await f.arrayBuffer(), f.name));
-        if (!gs.length) throw new Error('Tabel pengajuan tidak ditemukan. Gunakan PDF hasil export menu Pengajuan (bukan foto / scan).');
+        if (!/\.(pdf|xlsx|xls|csv)$/i.test(f.name)) throw new Error('Format tidak didukung. Gunakan PDF atau Excel.');
+        const gs = parse(await mgReadFile(f));
+        if (!gs.length) throw new Error('Tabel pengajuan tidak ditemukan. Gunakan PDF / Excel hasil export menu Pengajuan (bukan foto / scan).');
         for (const g of gs) {
           const d = { day: g.day, adm: g.adm, src: g.src, tahap: g.tahap, no: await numberFor(g), keepAll: new Set(g.rows.map(r => r.id)) };
           const name = window.sjName(d), x = { name, g, d };
