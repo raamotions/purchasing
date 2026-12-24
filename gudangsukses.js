@@ -82,7 +82,7 @@
   }
   // hasil submit tiap Picker (data lama yang hanya punya "keep" tetap terbaca)
   const subsOf = s => s.subs ? Object.keys(s.subs).map(u => Object.assign({ u, sid: s.id }, s.subs[u])).sort((a, b) => a.at - b.at)
-    : s.keep ? [{ u: s.subBy || '?', name: s.subBy || '-', keep: s.keep, at: s.subAt, pr: s.pr, prAt: s.prAt, pd: s.pd, pdAt: s.pdAt, pdBy: s.pdBy, legacy: true, sid: s.id }] : [];
+    : s.keep ? [{ u: s.subBy || '?', name: s.subBy || '-', keep: s.keep, at: s.subAt, no: s.no, f2: s.f2, old: s.old, pr: s.pr, prAt: s.prAt, pd: s.pd, pdAt: s.pdAt, pdBy: s.pdBy, legacy: true, sid: s.id }] : [];
 
   /* ---------- susun daftar surat jalan dari pengajuan + hasil submit Picker ---------- */
   let rmap = new Map(), recIds = new Set();
@@ -139,8 +139,28 @@
       d.subList.forEach(x => { const h = new Set(x.ids || d.ids || []); x.pend = all.filter(i => !h.has(i)) });
       { const m = d.mine || {}; d.pr = m.pr || 0; d.prAt = m.prAt; d.pd = m.pd; d.pdAt = m.pdAt; d.pdBy = m.pdBy } // status print di Picker Gudang = status akun ini (sama dengan Gudang Sukses)
     });
-    out.forEach(d => { if (!d.pending) { d.no0 = d.no; d.no = d.mine ? d.mine.no : null; d.f2 = d.mine ? !!d.mine.f2 : true } }); // tampilan Picker Gudang: nomor milik akun ini
+    out.forEach(d => { if (!d.pending) { d.no0 = d.no; d.no = d.mine ? d.mine.no : null; d.f2 = d.mine ? !!d.mine.f2 : true; d.old = d.mine ? d.mine.old : '' } }); // tampilan Picker Gudang: nomor milik akun ini
     docs = out;
+  }
+  // surat jalan yang disubmit dengan format lama diberi nomor format baru (sekali saja, tersimpan); nomor lama dicatat di "old" agar kertas yang sudah dicetak tetap bisa dicari
+  let converting = false, convFail = 0;
+  async function convertOld() {
+    if (converting || Date.now() - convFail < 60000) return;
+    const todo = [];
+    docs.forEach(d => { if (!d.pending) d.subList.forEach(x => { if (!x.f2) todo.push({ d, x }) }) });
+    if (!todo.length) return;
+    converting = true; let done = 0;
+    try {
+      todo.sort((a, b) => (a.x.at || 0) - (b.x.at || 0)); // urut sesuai waktu submit
+      for (const { d, x } of todo) {
+        const id = x.sid || d.id, cur = sjs.find(s => s.id === id); if (!cur) continue;
+        const n = await takeNo(d.day, d.adm, id + '|' + x.u + '|' + ((cur.subs && cur.subs[x.u] && cur.subs[x.u].delAt) || 0));
+        const v = { no: n, f2: true, old: sjNo({ day: d.day, tahap: d.tahap, no: x.no }) };
+        await patch([x.legacy ? Object.assign({ id }, v) : { id, subs: { [x.u]: v } }]); done++;
+      }
+    } catch (e) { convFail = Date.now(); console.warn('nomor sj', e.code || e.message) }
+    converting = false;
+    if (done && window.refreshSoon) refreshSoon();
   }
   // baris barang suatu surat jalan (Ada/Diminta selalu diambil terbaru dari data pengajuan)
   function rowsOf(d) {
@@ -207,7 +227,7 @@
   /* ---------- tampilan ---------- */
   const varCell = r => r.vn ? `<span class="sj-sw" style="background:${esc(r.vc || '#9aa3b2')}"></span>${esc(r.vn)}` : '<span class="sj-none">-</span>';
   const head = (d, page) => `<div class="sj-hd${d.pd && !(page === 'pk' && d.mine && d.mine.pend.length) ? ' pdone' : ''}"><div class="sj-t">SURAT JALAN PENGAJUAN BARANG ONLINE</div>
-      <dl><div><dt>No. Surat Jalan</dt><dd>: ${esc(sjNo(d))}</dd></div><div><dt>Nama Admin</dt><dd>: ${esc(d.adm || '-')}</dd></div><div><dt>Kode Barang</dt><dd>: ${esc(d.src)}</dd></div>${page === 'gs' && d.subList.length ? `<div><dt>Picker</dt><dd>: ${d.subList.map(x => `<b>${esc(pname(x))}</b> <small>(submit ${esc(fmt(x.at))} ${hm(x.at)})</small>`).join(', ')}</dd></div>` : ''}</dl>
+      <dl><div><dt>No. Surat Jalan</dt><dd>: ${esc(sjNo(d))}${d.old ? ` <small>(nomor lama ${esc(d.old)})</small>` : ''}</dd></div><div><dt>Nama Admin</dt><dd>: ${esc(d.adm || '-')}</dd></div><div><dt>Kode Barang</dt><dd>: ${esc(d.src)}</dd></div>${page === 'gs' && d.subList.length ? `<div><dt>Picker</dt><dd>: ${d.subList.map(x => `<b>${esc(pname(x))}</b> <small>(submit ${esc(fmt(x.at))} ${hm(x.at)})</small>`).join(', ')}</dd></div>` : ''}</dl>
       <div class="sj-th">Tahap ${d.tahap}</div></div>`;
   // tombol hapus per surat jalan dihilangkan: surat jalan hanya hilang bila barangnya dihapus di menu Pengajuan
 
@@ -249,7 +269,7 @@
 
   // cari nomor surat jalan: "SJ/241226/NAJ/1A/001", sebagian ("241226", "NAJ/1A"), atau tanpa tanda garis / spasi ("sj241226naj1a001")
   const nrm = t => String(t || '').toLowerCase().replace(/[\s\-_.\/]+/g, '');
-  const sjMatch = d => { if (!flt.q) return false; const q = flt.q.toLowerCase(), n = sjNo(d).toLowerCase(); return n.includes(q) || (nrm(q) !== '' && nrm(n).includes(nrm(q))) };
+  const sjMatch = d => { if (!flt.q) return false; const q = flt.q.toLowerCase(), has = v => { const n = String(v || '').toLowerCase(); return n.includes(q) || (nrm(q) !== '' && nrm(n).includes(nrm(q))) }; return has(sjNo(d)) || has(d.old) };
   function passes(d) {
     if (flt.adm && d.adm !== flt.adm) return false;
     if (flt.th && String(d.tahap) !== flt.th) return false;
@@ -268,7 +288,7 @@
     start(); build();
     const isGs = page === 'gs'; let list = docs;
     if (isGs) { // Gudang Sukses: tiap Picker yang submit = surat jalan sendiri (nomor sendiri), karena yang membawa & menyerahkannya ke Admin adalah Picker tsb
-      gsDocs = []; docs.forEach(d => { if (d.pending) gsDocs.push(d); else d.subList.forEach(x => gsDocs.push(Object.assign({}, d, { subList: [x], keepAll: new Set(x.keep || []), pu: x.u, legacy: !!x.legacy, pr: x.pr || 0, prAt: x.prAt, pd: x.pd, pdAt: x.pdAt, pdBy: x.pdBy, dk: d.dk + '|' + x.u, no: x.no, f2: !!x.f2, hid: new Set(x.ids || d.ids || []) }))) }); list = gsDocs }
+      gsDocs = []; docs.forEach(d => { if (d.pending) gsDocs.push(d); else d.subList.forEach(x => gsDocs.push(Object.assign({}, d, { subList: [x], keepAll: new Set(x.keep || []), pu: x.u, legacy: !!x.legacy, pr: x.pr || 0, prAt: x.prAt, pd: x.pd, pdAt: x.pdAt, pdBy: x.pdBy, dk: d.dk + '|' + x.u, no: x.no, f2: !!x.f2, old: x.old, hid: new Set(x.ids || d.ids || []) }))) }); list = gsDocs }
     if (isGs) {
       fillSel('gsAdm', [...new Set(gsDocs.map(d => d.adm).filter(Boolean))].sort((x, y) => coll.compare(x, y)), 'Semua admin', 'adm');
       fillSel('gsTh', [...new Set(gsDocs.map(d => String(d.tahap)))].sort((x, y) => x - y), 'Semua tahap', 'th');
@@ -301,6 +321,7 @@
       });
     }
     $('#' + page + 'Body').innerHTML = html + trashHtml(page);
+    convertOld();
   }
   // tombol Print di grup harian menu Pengajuan: kirim grup (tanggal + admin + kode + tahap) ke Picker Gudang sekaligus, agar tidak print cicil-cicil
   const sentKey = r => 'k' + hash(gOf(r));
