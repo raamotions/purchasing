@@ -287,7 +287,7 @@ $('#projBtn').onclick = () => {
 };
 function refresh() {
   fillAdm();
-  if (window.hgHist && $('#hg').classList.contains('on')) hgHist();
+  if (typeof window.hgHist === 'function' && $('#hg').classList.contains('on')) hgHist();
   if ($('#pg').classList.contains('on')) renderReqs(); // hanya menggambar halaman yang sedang dibuka (go() menggambar halaman lain saat dibuka)
   if ($('#pr').classList.contains('on')) renderProducts();
   if ($('#in').classList.contains('on')) renderAuto();
@@ -4122,5 +4122,4 @@ function clearFilters() {
 clearFilters();
 window.addEventListener('load', () => setTimeout(clearFilters, 0)); // pemulihan isian oleh browser bisa terjadi setelah script ini berjalan
 window.addEventListener('pageshow', e => { if (e.persisted) clearFilters() });
-/* popup welcome: tampil saat web dibuka; klik di mana saja (atau tanda silang) untuk menutup */
-$('#wlc').addEventListener('click', () => { $('#wlc').hidden = true });
+/* penutup popup welcome dipasang di index.html, agar tetap bisa ditutup walau script lain error */
