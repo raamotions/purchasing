@@ -1,6 +1,6 @@
 /* Upload Surat Jalan (khusus Data BARU): drag & drop PDF / Excel export Pengajuan -> PDF Surat Jalan (tampilan sama dengan Export PDF di Gudang Sukses)
-   - Satu Surat Jalan per (tanggal pengajuan, nama admin, kode asal, tahap); nama file SJ-DDMMYYYY-Tahap-0001.pdf
-   - Nomor urut per tanggal + tahap, disimpan di koleksi "sjup" agar tidak dobel antar perangkat; file yang sama di-upload ulang = nomor tetap
+   - Satu Surat Jalan per (tanggal pengajuan, nama admin, kode asal, tahap); nama file SJ-DDMMYY-ADM-TahapKode-001.pdf
+   - Nomor urut per tanggal + admin, satu penghitung dengan surat jalan otomatis (koleksi "sjup"); file yang sama di-upload ulang = nomor tetap
    - Data Pengajuan / Surat Jalan di aplikasi tidak diubah */
 (function () {
   if (PROJ !== 'baru') return;
@@ -29,20 +29,8 @@
     return [...G.values()];
   }
 
-  // nomor urut: sama dengan surat jalan di aplikasi bila kelompoknya sudah ada; selain itu nomor kosong terkecil (disimpan bersama)
-  async function numberFor(g) {
-    const app = window.sjAppInfo(g.day, g.tahap, g.gk);
-    if (app.no) return app.no;
-    const id = g.day + '_' + g.tahap, key = 'k' + hash(g.gk + JSON.stringify(g.rows.map(r => [r.prod, r.vn, r.min])));
-    const pick = m => { if (m[key]) return m[key]; const used = new Set(app.used.concat(Object.values(m))); let n = 1; while (used.has(n)) n++; return n };
-    if (!db) { const all = store.get('pp_sjup', {}), m = all[id] || (all[id] = {}), n = m[key] = pick(m); store.set('pp_sjup', all); return n }
-    const ref = db.collection('sjup').doc(id);
-    return withTimeout(db.runTransaction(async t => {
-      const d = await t.get(ref), m = (d.exists && d.data().m) || {}, n = pick(m);
-      if (!m[key]) t.set(ref, { ts: Date.now(), m: { [key]: n } }, { merge: true });
-      return n;
-    }));
-  }
+  // nomor urut: satu penghitung dengan surat jalan otomatis (tidak mungkin kembar); file yang sama di-upload ulang = nomor tetap
+  const numberFor = g => window.sjTakeNo(g.day, g.adm, 'up|' + g.gk + JSON.stringify(g.rows.map(r => [r.prod, r.vn, r.min])));
 
   const list = () => {
     $('#usList').innerHTML = made.length ? `<div class="tw" style="margin-top:12px"><table><thead><tr><th>Surat Jalan</th><th>Admin</th><th>Kode</th><th>Tahap</th><th>Barang</th><th></th></tr></thead><tbody>${made.map((x, i) =>
@@ -60,7 +48,7 @@
         const gs = parse(await mgReadFile(f));
         if (!gs.length) throw new Error('Tabel pengajuan tidak ditemukan. Gunakan PDF / Excel hasil export menu Pengajuan (bukan foto / scan).');
         for (const g of gs) {
-          const d = { day: g.day, adm: g.adm, src: g.src, tahap: g.tahap, no: await numberFor(g), keepAll: new Set(g.rows.map(r => r.id)) };
+          const d = { day: g.day, adm: g.adm, src: g.src, tahap: g.tahap, no: await numberFor(g), f2: true, keepAll: new Set(g.rows.map(r => r.id)) };
           const name = window.sjName(d), x = { name, g, d };
           await window.sjMakePdf(d, g.rows);
           const i = made.findIndex(m => m.name === name); if (i < 0) made.unshift(x); else made[i] = x;
