@@ -1,14 +1,14 @@
 /* Download data tiap menu (PDF / Excel) + Upload & Gabung (khusus akun Dev, tampil di Data LAMA)
-   - File membawa data mentah (Excel: sheet "_DATA"; PDF: ditempel di akhir file) sehingga bisa diupload kembali persis.
-     Yang dibaca saat upload adalah data mentah itu, bukan tabel yang terlihat.
-   - Upload tidak pernah menghapus: data baru ditambahkan, data dengan ID sama mengikuti isi file. Sebelum menulis, data yang akan tertimpa di-backup otomatis.
+   - Yang tampil di file HANYA data: dikelompokkan per bulan, dengan kolom seperti tabel di menunya.
+   - Data mentah ikut disimpan tersembunyi (Excel: sheet "_DATA"; PDF: ditempel di akhir file) supaya upload kembali persis. Yang dibaca saat upload adalah data mentah itu.
+   - Upload tidak pernah menghapus: data baru ditambahkan, data dobel digabung. Sebelum menulis, data yang akan tertimpa di-backup otomatis.
    - Akun & kata sandi (koleksi "admins") tidak ikut diexport / diimport. */
 (function () {
   'use strict';
   const MARK = '\n%PPDATA%';
   const SJ = ['requests', 'sjs', 'sjup'];
   const MENUS = {
-    pg: ['requests'], in: ['records', 'requests'], pu: ['records'], pr: ['products'], gd: ['pstock'],
+    pg: ['requests'], in: ['records', 'requests'], pu: ['records'], pr: ['products'], gd: ['pstock', 'rgoods'],
     rt: ['returns'], bd: ['returns'], br: ['rgoods'], cf: ['codfail', 'settings:cfdata'],
     scn: ['scans'], sc: ['scans'], dj: ['sales'], hg: ['hitrec', 'settings:hitung'],
     dl: ['downloads'], rw: ['hlog'], hs: ['downloads', 'hlog'], gs: SJ, pk: SJ, us: SJ, sq: ['secemp', 'seclog']
@@ -16,8 +16,6 @@
   const ALLOWED = new Set([].concat(...Object.values(MENUS)).map(c => c.split(':')[0]).concat('photos'));
   const DATED = ['requests', 'records', 'hlog', 'sales', 'sjs', 'sjup', 'returns', 'scans', 'downloads', 'codfail', 'seclog']; // hanya koleksi ini yang disaring tanggal; lainnya selalu diambil semua
   const SETTINGS_OK = ['cfdata', 'hitung'];
-  const LABEL = { ts: 'Tanggal', adm: 'Admin', name: 'Nama', prod: 'Produk', vn: 'Varian', min: 'Diminta', ada: 'Ada', src: 'Asal', tahap: 'Tahap', resi: 'No. Resi', toko: 'Toko', sku: 'SKU', variants: 'Varian', qty: 'Qty' };
-  const HIDE = ['id', 'pid', 'pids', 'vc', 'rid', 'gk'];
 
   const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
   const stable = v => Array.isArray(v) ? '[' + v.map(stable) + ']' : isObj(v) ? '{' + Object.keys(v).sort().map(k => k + ':' + stable(v[k])) + '}' : JSON.stringify(v);
@@ -46,22 +44,26 @@
     return list(newSjs).filter(x => have.has(x.key) && have.get(x.key) !== x.who).map(x => x.key);
   }
 
-  // Data Scanner disimpan per tumpukan (beberapa resi dalam satu dokumen) dengan ID per hari, jadi digabung per resi, bukan per dokumen
+  // Data Scanner disimpan per tumpukan (beberapa resi dalam satu dokumen) dengan ID per hari, jadi digabung per baris, bukan per dokumen.
+  // Dobel = No. Resi DAN waktu scan sama (aturan yang sama dengan Upload Data Scanner); resi sama dengan jam berbeda tetap dua baris.
   function mergeScans(old, inc) {
     const out = JSON.parse(JSON.stringify(old)), where = new Map(), changed = new Set(), st = { add: 0, upd: 0, same: 0 };
-    Object.entries(out).forEach(([id, d]) => (d.r || []).forEach((r, i) => where.set(String(r), [id, i])));
+    const key = (r, t) => String(r) + '|' + t;
+    Object.entries(out).forEach(([id, d]) => (d.r || []).forEach((r, i) => where.set(key(r, (d.t || [])[i]), [id, i])));
     Object.values(inc).forEach(d => (d.r || []).forEach((r, i) => {
-      const t = (d.t || [])[i], p = (d.p || [])[i], e = (d.e || [])[i], hit = where.get(String(r));
+      const t = (d.t || [])[i], p = (d.p || [])[i] || '', e = (d.e || [])[i] || '', hit = where.get(key(r, t));
       if (hit) {
         const x = out[hit[0]], j = hit[1];
-        if (stable([x.t[j], x.p[j], x.e[j]]) === stable([t, p, e])) { st.same++; return }
-        x.t[j] = t; x.p[j] = p; x.e[j] = e; changed.add(hit[0]); st.upd++; return;
+        x.p = x.p || []; x.e = x.e || [];
+        const np = p || x.p[j] || '', ne = e || x.e[j] || ''; // kolom kosong di file tidak menghapus isi yang sudah ada
+        if (np === (x.p[j] || '') && ne === (x.e[j] || '')) { st.same++; return }
+        x.p[j] = np; x.e[j] = ne; changed.add(hit[0]); st.upd++; return;
       }
       const day = d.day; let n = 0, id = 'sc_' + day + '_0';
       while (out[id] && (out[id].r || []).length >= 4000) id = 'sc_' + day + '_' + (++n);
       const x = out[id] || (out[id] = { id, day, ts: t, n: 0, r: [], t: [], p: [], e: [], adm: d.adm || '' });
       ['t', 'p', 'e'].forEach(k => { x[k] = x[k] || [] });
-      x.r.push(r); x.t.push(t); x.p.push(p); x.e.push(e); x.n = x.r.length; where.set(String(r), [id, x.r.length - 1]); changed.add(id); st.add++;
+      x.r.push(r); x.t.push(t); x.p.push(p); x.e.push(e); x.n = x.r.length; where.set(key(r, t), [id, x.r.length - 1]); changed.add(id); st.add++;
     }));
     changed.forEach(id => { out[id].ts = Math.min(...out[id].t) });
     return { out, changed: [...changed], st };
@@ -127,43 +129,99 @@
       done += part.length; i += part.length;
     }
   }
-  window.exim = { collect, plan, apply, mergeDoc, clashes };
+  /* ---------- isi file: data saja, per bulan, kolom seperti di menunya ---------- */
+  const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  const wib = ts => new Date(ts + 25200000).toISOString();
+  const dt = ts => ts ? wib(ts).slice(0, 10).split('-').reverse().join('-') + ' ' + wib(ts).slice(11, 19) : '';
+  const v = x => x == null || x === '' ? '-' : x;
+  const g = (name, fn) => { try { return fn() } catch (e) { return '' } }; // fungsi milik menu lain: bila tidak tersedia, kolom dikosongkan
+  const got = r => { const n = g('got', () => gotOf(r)); return n === '' ? r.ada || 0 : n }; // jumlah diterima pada input itu (bukan kumulatif)
+  const bul = a => (a || []).map(x => '• ' + x).join('\n') || '-';
+  // tiap bagian: [judul, [judul kolom...], baris -> nilai kolom]
+  const VIEW = {
+    requests: ['Pengajuan', ['Tanggal', 'SKU', 'Produk', 'Varian', 'Diminta', 'Ada', 'Asal', 'Tahap', 'Admin'], r => [dt(r.ts), v(g('sku', () => skuOf(r))), v(r.prod), v(r.vn), r.min || 0, r.ada || 0, v(r.src), v(r.tahap), v(r.adm)]],
+    records: ['Barang Masuk', ['Tanggal', 'No. Surat Jalan', 'SKU', 'Nama Produk', 'Varian', 'Ada', 'Diminta', 'Asal', 'Tahap', 'Admin'], r => [dt(r.ts), v(r.sj), v(g('sku', () => skuOf(r))), v(r.prod), v(r.vn), got(r), r.min || 0, v(r.src), v(r.tahap), v(r.adm)]],
+    products: ['Database Produk', ['Nama Produk', 'SKU', 'Varian'], r => [v(r.name), v(r.sku), (r.variants || []).map(x => x.n + (x.sku ? ' (' + x.sku + ')' : '')).join(', ') || '-']],
+    pstock: ['Upload Stok', ['Tanggal', 'Nama Produk', 'Varian', 'Qty', 'Keterangan', 'Admin'], r => [dt(r.ts), v(r.prod), v(r.vn), r.qty || 0, v(r.ket), v(r.adm)]],
+    rgoods: ['Barang Retur / Gudang', ['Tanggal', 'Nama', 'Varian', 'Qty', 'Jenis', 'Kondisi', 'Keterangan', 'Admin'], r => [dt(r.ts), v(r.name), v(r.vn), r.qty || 0, r.kind === 'out' ? 'Keluar' : 'Masuk', v(r.cond), v(r.ket || r.note), v(r.adm)]],
+    returns: ['Retur', ['Tanggal', 'Resi Pengembalian', 'ID Pesanan', 'No Tiket', 'Deskripsi', 'Due Date', 'Status', 'Nama Toko', 'Marketplace', 'Keterangan', 'Kompensasi (Rp)', 'Admin'], r => [dt(r.ts), v(r.resi), v(r.oid), v(r.tiket), v(r.desk), r.dueT === 'Tanggal' && r.due ? r.due.split('-').reverse().join('-') : 'Cek Berkala', v(r.status), v(r.toko), v(r.mp), v(r.ket), Number(r.komp) || 0, v(r.adm)]],
+    codfail: ['COD Gagal', ['Tgl Transaksi', 'Nomor Resi Pengembalian', 'Nama Toko', 'Ekspedisi', 'Check Status', 'Check Deskripsi', 'Karung', 'Admin'], r => [dt(r.ts), v(r.resi), v(g('toko', () => cfTokoR(r)) || r.tk), v(r.eks), r.st || 'Baik', v(r.ds), v(r.krg), v(r.adm)]],
+    scans: ['Data Scanner', ['No. Resi', 'Waktu Scan', 'PIC', 'Ekspedisi'], r => [r.resi, dt(r.ts), v(r.pic), v(r.e)]],
+    sales: ['Data Penjualan', ['Tanggal', 'No. Resi', 'Marketplace', 'Toko', 'Jasa Kirim', 'Nama Produk', 'Nama Variasi', 'Jumlah'], r => [dt(r.ts), v(r.resi), v(r.mp), v(r.toko), v(r.kirim), bul(r.prod), bul(r.vari), bul(r.qty)]],
+    hitrec: ['Hitungan', ['Tanggal', 'Marketplace', 'Toko', 'Nama Barang', 'Variasi', 'Kg', 'Pengiriman', 'Uang Diinginkan', 'Harga Jual', 'Oleh'], r => [dt(r.ts), r.pf === 'shopee' ? 'Shopee' : 'Tiktok', v(r.toko), v(r.prod), v(r.vn), v(r.kg), r.kirim || 0, r.ue || r.uang || 0, r.harga || 0, v(r.by)]],
+    downloads: ['Download', ['Waktu Download', 'Nama File', 'Format', 'Menu', 'Admin', 'Asal'], r => [dt(r.ts), v(r.fname), v(r.fmt), v(r.form), v(r.adm), v(r.src)]],
+    hlog: ['Riwayat', ['Waktu', 'Menu', 'Aksi', 'Admin', 'Keterangan', 'Perubahan'], r => [dt(r.ts), v(r.menu), v(r.act), v(r.adm), v(r.label), v(typeof r.diff === 'object' ? JSON.stringify(r.diff) : r.diff)]],
+    sjs: ['Surat Jalan', ['Tanggal', 'Admin', 'Asal', 'Tahap', 'No. Urut', 'Jumlah Barang'], r => [dt(r.ts), v(r.adm), v(r.src), v(r.tahap), v(r.no), (r.ids || r.items || []).length]],
+    seclog: ['Izin Keluar', ['Nama', 'Keluar', 'Kembali', 'Rencana (menit)', 'Lama (menit)', 'Telat (menit)', 'Alasan', 'Izin oleh'], r => [v(r.name), dt(r.at), dt(r.ts), Math.round((r.plan || 0) / 60), Math.round((r.used || 0) / 60), Math.round((r.lateS || 0) / 60), v(r.reason), v(r.by)]],
+    secemp: ['Karyawan', ['Nama'], r => [v(r.name)]]
+  };
+  // koleksi yang ditampilkan per menu (koleksi lain tetap ikut tersimpan di dalam file, hanya tidak ditampilkan)
+  const SHOW = { pg: ['requests'], in: ['records'], pu: ['records'], pr: ['products'], gd: ['pstock', 'rgoods'], rt: ['returns'], bd: ['returns'], br: ['rgoods'], cf: ['codfail'], scn: ['scans'], sc: ['scans'], dj: ['sales'], hg: ['hitrec'], dl: ['downloads'], rw: ['hlog'], hs: ['downloads', 'hlog'], gs: ['sjs', 'requests'], pk: ['sjs', 'requests'], us: ['sjs', 'requests'], sq: ['seclog', 'secemp'] };
+  const UNDATED = ['products', 'secemp']; // daftar induk: tidak dikelompokkan per bulan
+  function listOf(c, docs) {
+    if (c === 'scans') return [].concat(...Object.values(docs).map(d => (d.r || []).map((r, i) => {
+      const resi = String(r), ts = (d.t || [])[i];
+      return { resi, ts, pic: (d.p || [])[i] || '', e: g('kirim', () => djKirimOf(resi)) || (d.e || [])[i] || '' };
+    })));
+    return Object.entries(docs).filter(([id]) => c !== 'sjs' || !['sent', 'seen'].includes(id)).map(([, d]) => d).filter(d => c !== 'sjs' || !d.deleted);
+  }
+  function view(P) {
+    const show = P.backup ? Object.keys(P.data).filter(c => VIEW[c]) : SHOW[P.menu] || [];
+    const secs = show.map(c => ({ c, list: listOf(c, P.data[c] || {}) })).filter(x => x.list.length);
+    const all = [].concat(...secs.filter(x => !UNDATED.includes(x.c)).map(x => x.list.map(r => r.ts).filter(Boolean)));
+    let min = Infinity, max = -Infinity; all.forEach(t => { if (t < min) min = t; if (t > max) max = t });
+    const years = all.length && wib(min).slice(0, 4) !== wib(max).slice(0, 4);
+    const out = secs.map(({ c, list }) => {
+      const [title, cols, row] = VIEW[c], dated = !UNDATED.includes(c), by = new Map();
+      list.sort((a, b) => dated ? (a.ts || 0) - (b.ts || 0) : String(a.name).localeCompare(String(b.name)));
+      list.forEach(r => { const k = dated && r.ts ? wib(r.ts).slice(0, 7) : ''; (by.get(k) || by.set(k, []).get(k)).push(r) });
+      const groups = [...by.keys()].sort().reverse().map(k => ({ // bulan terbaru di atas; isinya urut waktu, nomor mulai dari 1 tiap bulan
+        label: [secs.length > 1 ? title : '', k ? BULAN[+k.slice(5) - 1] + (years ? ' ' + k.slice(0, 4) : '') : ''].filter(Boolean).join(' - '),
+        rows: by.get(k).map((r, i) => [i + 1].concat(row(r)))
+      }));
+      return { c, title, cols: ['No.'].concat(cols), groups };
+    });
+    return { secs: out, min: all.length ? min : P.at, max: all.length ? max : P.at };
+  }
+  const SING = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const tgl = ts => { const d = wib(ts); return +d.slice(8, 10) + SING[+d.slice(5, 7) - 1] + d.slice(2, 4) }; // 1Okt26
+  // DATA-nama menu-sumber data-rentang tanggal data, mis. DATA-Data Scanner-Data Lama-1Okt26-31Des26.pdf
+  const fname = (P, V, ext) => [P.backup ? 'BACKUP' : 'DATA', String((typeof PAGES !== 'undefined' && PAGES[P.menu]) || (P.menu === 'us' ? 'Upload Surat Jalan' : P.menu)).replace(/[^A-Za-z0-9 ()]+/g, ' ').replace(/\s+/g, ' ').trim(), 'Data ' + (P.from === 'lama' ? 'Lama' : 'Baru'), tgl(V.min), tgl(V.max)].join('-') + '.' + ext;
+
+  window.exim = { collect, plan, apply, mergeDoc, clashes, view, fname };
   if (typeof document === 'undefined') return;
 
   /* ---------- file ---------- */
-  const show = (k, v) => v == null ? '' : k === 'ts' || (/(At|Ts)$/.test(k) && v > 1e12) ? new Date(v).toLocaleString('id-ID') : typeof v === 'object' ? JSON.stringify(v).slice(0, 300) : v;
-  function table(docs) {
-    const list = Object.values(docs).sort((a, b) => (a.ts || 0) - (b.ts || 0));
-    const keys = [...new Set([].concat(...list.map(Object.keys)))].filter(k => !HIDE.includes(k)).sort((a, b) => (b === 'ts') - (a === 'ts'));
-    return { head: keys.map(k => LABEL[k] || k), body: list.map(r => keys.map(k => show(k, r[k]))) };
-  }
-  const stamp = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return p(d.getDate()) + p(d.getMonth() + 1) + String(d.getFullYear()).slice(2) + '-' + p(d.getHours()) + p(d.getMinutes()) };
-  const fname = (P, ext, tag) => (tag || 'DATA') + '-' + String(PAGES[P.menu] || (P.menu === 'us' ? 'Upload SJ' : P.menu)).replace(/[^\w]+/g, '_') + '-' + P.from.toUpperCase() + '-' + stamp() + '.' + ext;
-
-  function saveExcel(P, tag) {
+  function saveExcel(P) {
     if (!window.XLSX) throw new Error('Library Excel gagal dimuat.');
-    const wb = XLSX.utils.book_new();
-    Object.entries(P.data).filter(([c]) => c !== 'photos').forEach(([c, docs]) => {
-      const t = table(docs), cut = v => typeof v === 'string' ? v.slice(0, 32000) : v;
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([t.head].concat(t.body.map(r => r.map(cut)))), c.slice(0, 31));
+    const V = view(P), wb = XLSX.utils.book_new(), cut = x => typeof x === 'string' ? x.slice(0, 32000) : x;
+    V.secs.forEach(s => {
+      const aoa = [];
+      s.groups.forEach((G, i) => { if (i) aoa.push([]); if (G.label) aoa.push([G.label]); aoa.push(s.cols); G.rows.forEach(r => aoa.push(r.map(cut))) });
+      const ws = XLSX.utils.aoa_to_sheet(aoa);
+      ws['!cols'] = s.cols.map((h, i) => ({ wch: i ? Math.min(60, aoa.reduce((n, r) => r.length > 1 ? Math.max(n, String(r[i] == null ? '' : r[i]).length) : n, h.length) + 2) : 6 }));
+      XLSX.utils.book_append_sheet(wb, ws, s.title.replace(/[\\\/?*\[\]:]/g, ' ').slice(0, 31));
     });
+    if (!V.secs.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Tidak ada data']]), 'Data');
     const json = JSON.stringify(P), chunks = []; for (let i = 0; i < json.length; i += 30000) chunks.push([json.slice(i, i + 30000)]);
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(chunks), '_DATA');
-    XLSX.writeFile(wb, fname(P, 'xlsx', tag), { compression: true });
+    wb.Workbook = { Sheets: wb.SheetNames.map(n => ({ Hidden: n === '_DATA' ? 1 : 0 })) };
+    XLSX.writeFile(wb, fname(P, V, 'xlsx'), { compression: true });
   }
   function savePdf(P) {
     if (!window.jspdf) throw new Error('Library PDF gagal dimuat.');
-    const doc = new jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' }); let first = true;
-    Object.entries(P.data).filter(([c]) => c !== 'photos').forEach(([c, docs]) => {
-      if (!first) doc.addPage(); first = false;
-      const t = table(docs);
-      doc.setFontSize(12); doc.text((PAGES[P.menu] || 'Upload Surat Jalan') + ' - ' + c + ' (Data ' + P.from.toUpperCase() + ', ' + t.body.length + ' data)', 10, 10);
-      // kolom dibatasi 10 agar terbaca; data lengkap tetap tersimpan di dalam file
-      doc.autoTable({ startY: 14, head: [t.head.slice(0, 10)], body: t.body.map(r => r.slice(0, 10).map(v => String(v).slice(0, 120))), styles: { fontSize: 7, overflow: 'linebreak' }, margin: { left: 10, right: 10 } });
-    });
+    const V = view(P), wide = V.secs.some(s => s.cols.length > 6);
+    const doc = new jspdf.jsPDF({ orientation: wide ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' }), H = doc.internal.pageSize.getHeight();
+    let y = 12;
+    V.secs.forEach(s => s.groups.forEach(G => {
+      if (y > H - 30) { doc.addPage(); y = 12 }
+      if (G.label) { doc.setFontSize(12); doc.text(G.label, 10, y); y += 3 }
+      doc.autoTable({ startY: y, head: [s.cols], body: G.rows.map(r => r.map(String)), headStyles: { fillColor: [74, 123, 208] }, styles: { fontSize: s.cols.length > 9 ? 7 : 8, overflow: 'linebreak' }, margin: { top: 10, left: 10, right: 10 } });
+      y = doc.lastAutoTable.finalY + 9;
+    }));
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([doc.output('arraybuffer'), MARK, JSON.stringify(P)], { type: 'application/pdf' }));
-    a.download = fname(P, 'pdf'); document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+    a.download = fname(P, V, 'pdf'); document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30000);
   }
   async function readFile(f) {
     const bad = () => new Error('Data tidak ditemukan. Pakai file asli dari tombol Download Data (jangan disimpan ulang dari aplikasi lain).');
@@ -196,13 +254,18 @@
       const a = m.querySelector('[data-a]').value, b = m.querySelector('[data-b]').value;
       run('Menyiapkan file…', async () => {
         const P = await collect(menu, a ? new Date(a + 'T00:00:00').getTime() : 0, b ? new Date(b + 'T23:59:59.999').getTime() : 0);
+        if (!view(P).secs.length) return toast('Tidak ada data untuk diunduh.');
+        if (menu === 'sc' || menu === 'scn') { if (window.djEnsure) await djEnsure() } // ekspedisi diambil dari Data Penjualan, sama seperti di layar
+        g('', () => { skuC = null; puInfo() }); // segarkan hitungan SKU & jumlah diterima per input
         type === 'pdf' ? savePdf(P) : saveExcel(P); toast('File diunduh.');
       });
     });
   }
-  const picker = document.createElement('input'); picker.type = 'file'; picker.accept = '.pdf,.xlsx'; picker.multiple = true; picker.hidden = true; document.body.appendChild(picker);
-  picker.onchange = () => {
-    const files = [...picker.files]; picker.value = ''; if (!files.length || !isDev() || PROJ !== 'lama') return;
+  const canUp = () => isDev() && PROJ === 'lama';
+  function merge(files) {
+    files = [...files].filter(f => /\.(pdf|xlsx)$/i.test(f.name));
+    if (!canUp()) return; if (!files.length) return toast('Gunakan file PDF / Excel hasil tombol Data PDF / Data Excel.');
+    modal.hidden = true;
     let i = 0;
     const next = () => { const f = files[i++]; if (!f) return; run('Membaca ' + f.name + '…', async () => {
       const P = await readFile(f), X = await plan(P);
@@ -212,19 +275,35 @@
       ask(`<h3>Gabung ke Data LAMA?</h3><p>${esc(f.name)} (asal: Data ${esc(String(P.from).toUpperCase())})</p><ul>${lines}</ul>
         ${X.warn.length ? `<p class="hint" style="color:#c0392b"><b>Peringatan: ${X.warn.length} nomor surat jalan kembar</b> (tanggal, admin, urut): ${esc(X.warn.slice(0, 8).join('; '))}</p>` : ''}
         <p class="hint">Data yang akan tertimpa di-backup otomatis ke file Excel.</p>`, 'Gabungkan', () => run('Menggabungkan data…', async () => {
-        if (Object.keys(X.backup).length) saveExcel({ app: 'purchase-eko', v: 1, from: 'lama', menu: P.menu, at: Date.now(), data: X.backup }, 'BACKUP');
+        if (Object.keys(X.backup).length) saveExcel({ app: 'purchase-eko', v: 1, from: 'lama', menu: P.menu, at: Date.now(), backup: true, data: X.backup });
         await apply(X.writes); toast(X.writes.length + ' data berhasil digabung.'); setTimeout(next, 1500);
       }));
     }) };
     next();
-  };
+  }
+  // jendela drag & drop (bisa banyak file sekaligus), atau klik untuk memilih file
+  function openUpload() {
+    modal.innerHTML = `<div class="box"><h3>Upload &amp; Gabung</h3><p class="hint">File hasil tombol <b>Data PDF</b> / <b>Data Excel</b>. Data yang dobel otomatis digabung.</p>
+      <div class="mgdrop"><b>Tarik file ke sini</b><span>atau</span><button type="button" class="btn sm">Pilih file</button><small>PDF, XLSX. Boleh banyak file.</small><input type="file" accept=".pdf,.xlsx" multiple hidden></div>
+      <div class="acts"><button type="button" class="btn ghost" data-n>Batal</button></div></div>`;
+    modal.hidden = false;
+    const z = modal.querySelector('.mgdrop'), inp = z.querySelector('input');
+    modal.querySelector('[data-n]').onclick = () => { modal.hidden = true };
+    z.querySelector('button').onclick = () => inp.click();
+    inp.onchange = () => merge(inp.files);
+    ['dragenter', 'dragover'].forEach(t => z.addEventListener(t, e => { e.preventDefault(); z.classList.add('over') }));
+    z.addEventListener('dragleave', () => z.classList.remove('over'));
+    z.addEventListener('drop', e => { e.preventDefault(); z.classList.remove('over'); merge(e.dataTransfer.files) });
+  }
+  // file yang jatuh di luar kotak tidak boleh membuat browser membuka file itu
+  ['dragover', 'drop'].forEach(t => modal.addEventListener(t, e => e.preventDefault()));
 
   const bars = [];
   Object.keys(MENUS).forEach(k => {
     const sec = document.getElementById(k); if (!sec) return;
     const bar = document.createElement('div'); bar.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin:0 0 10px';
     bar.innerHTML = '<button type="button" class="btn ghost sm" data-d="pdf">⬇ Data PDF</button><button type="button" class="btn ghost sm" data-d="xlsx">⬇ Data Excel</button><button type="button" class="btn sm" data-up hidden>⬆ Upload &amp; Gabung</button>';
-    bar.onclick = e => { const d = e.target.closest('[data-d]'); if (d) download(k, d.dataset.d); else if (e.target.closest('[data-up]') && isDev()) picker.click() };
+    bar.onclick = e => { const d = e.target.closest('[data-d]'); if (d) download(k, d.dataset.d); else if (e.target.closest('[data-up]') && canUp()) openUpload() };
     sec.prepend(bar); bars.push(bar);
   });
   const sync = () => bars.forEach(b => { b.style.display = me ? 'flex' : 'none'; b.querySelector('[data-up]').hidden = !(PROJ === 'lama' && isDev()) });
