@@ -994,10 +994,11 @@ window.addEventListener('scroll', cfKetHide, true);
 /* ---------- J&T: manifest telat & tanggal tidak beraturan. Manifest langsung masuk grup harian (tanggal awal - akhir manifest);
    setelah data BigSeller diupload otomatis dicocokkan lewat nomor di kolom Z dan pindah ke tanggal BigSeller (biru);
    ditandai Sesuai (hijau) / Batal per baris atau satu karung. Belum sesuai tetap merah. ---------- */
+const cfFrom = () => { const c = db ? winCut('codfail') : 0; return c ? dayWIB(c + 86400000) : '' }; // tanggal paling lama yang data scan-nya dimuat
 function cfJtPend() { // nomor manifest J&T yang belum punya data scan
   const { byKey } = cfMatch(), out = [];
   cfM().forEach(m => { if (m.e !== 'J&T' || byKey.get(cfKey(m.r))) return; const en = cfEntry(m.r); out.push({ m, en, d: (en && en.d) || m.d || dayWIB(Date.now()) }) });
-  return out;
+  const from = cfFrom(); return out.filter(x => x.d >= from);
 }
 function cfJtPendF() { // mengikuti filter hasil scan
   const f = $('#cfFD').value, t = $('#cfTD').value, fe = $('#cfFE').value, toks = $('#cfQ').value.trim().toUpperCase().split(/[\s,;]+/).filter(Boolean);
@@ -1009,7 +1010,7 @@ const cfEksOfM = (m, en) => m.e || (en && en.e) || (/^SPX/.test(m.r) ? 'SPX' : /
 function cfSpPend() { // nomor manifest bukan J&T yang belum punya data scan
   const { byKey } = cfMatch(), out = [];
   cfM().forEach(m => { if (m.e === 'J&T' || byKey.get(cfKey(m.r))) return; const en = cfEntry(m.r), e = cfEksOfM(m, en); if (e === 'J&T') return; out.push({ m, en, e, d: (en && en.d) || m.d || dayWIB(Date.now()) }) });
-  return out;
+  const from = cfFrom(); return out.filter(x => x.d >= from);
 }
 function cfSpPendF() { // mengikuti filter hasil scan
   const f = $('#cfFD').value, t = $('#cfTD').value, fe = $('#cfFE').value, toks = $('#cfQ').value.trim().toUpperCase().split(/[\s,;]+/).filter(Boolean);
@@ -1074,6 +1075,7 @@ function cfFzUnmatched() { // cek fisik yang tidak ada padanannya di manifest / 
   cfFz().forEach(f => {
     const k = cfKey(f.r), rec = byKey.get(k), m = mm.get(k), en = cfEntry(k); let day = '', found = true;
     if (rec) day = rec.day || dayWIB(rec.ts); else if (m) day = (cfEntry(m.r) && cfEntry(m.r).d) || m.d || ''; else if (en) day = en.d || ''; else found = false;
+    if ((f.d || f.d0) && (f.d || f.d0) < cfFrom()) return; // cek fisik lama
     if (!(found && cfFzIn(f, day))) out.push({ f, found, day });
   });
   return out;

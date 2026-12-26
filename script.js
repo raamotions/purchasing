@@ -135,9 +135,18 @@ function rdFlush() {
   } catch (e) { }
 }
 // pembatas data: koleksi harian hanya memuat N hari terakhir (batas dibulatkan per minggu supaya pencarian sama dan bisa memakai cache lokal). Data lama TETAP ada di server.
-const WIN = { requests: 30, records: 30, hlog: 30, sales: 45, sjs: 30, returns: 90 }; // sales (data penjualan, 1 dokumen per resi) = koleksi terbesar: dibatasi berdasarkan waktu upload
+const WIN = { requests: 123, records: 123, hlog: 30, sales: 62, sjs: 123, returns: 90, scans: 62, codfail: 62 }; // Picker 4 bulan (requests, records, sjs), Packing 2 bulan (scans, sales), COD Gagal 2 bulan. sales dihitung dari waktu upload
 const winOff = () => { try { return Date.now() - Number(localStorage.getItem('pp_winoff') || 0) < 2 * 3600000 } catch (e) { return false } }; // "muat semua data lama" hanya berlaku 2 jam, lalu otomatis kembali dibatasi (agar tidak lupa dimatikan)
-const winCut = c => { const d = WIN[c]; if (!d || winOff()) return 0; const W = 7 * 86400000; return Math.floor((Date.now() - d * 86400000) / W) * W };
+// "Tarik Data Lama" (Owner / Dev): per kelompok menu, hanya di perangkat & akun yang menekannya, berlaku 2 jam
+const PULL_GRP = { picker: ['requests', 'records', 'sjs'], packing: ['scans', 'sales'], cod: ['codfail'] };
+const pullKey = () => 'pp_pull_' + PROJ;
+const pullGet = () => { try { const p = JSON.parse(localStorage.getItem(pullKey()) || 'null'); return p && me && p.u === me.username && Date.now() - p.at < 2 * 3600000 ? p : null } catch (e) { return null } };
+const winCut = c => {
+  const d = WIN[c]; if (!d || winOff()) return 0;
+  const W = 7 * 86400000, cut = Math.floor((Date.now() - d * 86400000) / W) * W, p = pullGet();
+  if (p) for (const k in p.g) if (PULL_GRP[k] && PULL_GRP[k].includes(c)) return Math.min(cut, p.g[k]); // 0 = semua data
+  return cut;
+};
 const SYNCST = { srv: false, pend: new Set() }; // srv = sudah ada balasan dari server; pend = koleksi yang masih punya tulisan belum terkirim
 function syncEval() {
   if (!db) return;
@@ -2936,6 +2945,14 @@ function scEval() { // beri status tiap baris: new / multi (resi sama, jam beda)
   SCU.res = { rows, n, total: rows.length };
 }
 /*SC-PURE-END*/
+async function scEnsureDays(days) { // false bila data lama tidak bisa diambil (penyimpanan harus dibatalkan)
+  const cut = db ? winCut('scans') : 0; if (!cut) return true;
+  const need = [...new Set(days)].filter(d => d && Date.parse(d + 'T00:00:00+07:00') < cut); if (!need.length) return true;
+  try {
+    const got = await withTimeout(Promise.all(need.map(d => db.collection('scans').where('day', '==', d).get({ source: 'server' }))), 30000);
+    scans = scans.filter(x => !need.includes(x.day)).concat(...got.map(s => s.docs.map(x => x.data()))); scCache = null; return true;
+  } catch (e) { console.error('scans lama', e); return false }
+}
 function scPlan(rows) { // gabungkan baris baru ke dokumen per hari; hasilnya belum disimpan
   const by = {}; rows.forEach(r => { (by[dayWIB(r.ts)] = by[dayWIB(r.ts)] || []).push(r) });
   const docs = {}, ops = []; let added = 0, dup = 0;
@@ -2994,6 +3011,7 @@ async function scFiles(files) {
     } catch (err) { console.error(err); SCU.errs.push(f.name + ': file tidak bisa dibaca') }
   }
   if (!SCU.items.length) { scRep(); return msg('#scMsg', 'Tidak ada baris data yang terbaca.' + (SCU.errs.length ? ' ' + SCU.errs.join('; ') : '')) }
+  if (!(await scEnsureDays(SCU.items.map(i => i.ts !== null ? dayWIB(i.ts) : i.sd)))) { SCU.items = []; return msg('#scMsg', 'Data scan lama tidak bisa diambil dari server. Periksa internet lalu upload lagi.') }
   scEval(); scRep();
   const n = SCU.res.n;
   msg('#scMsg', 'Selesai membaca: ' + NF(SCU.res.total) + ' baris. Siap disimpan ' + NF(n.new + n.multi) + ', double ' + NF(n.dbdup + n.dup) + ', ditolak ' + NF(n.bad) + '. Periksa laporan di bawah, lalu klik "Simpan".', true);
@@ -3023,10 +3041,15 @@ function scRep() {
   h += `<div class="scx">${sv ? '<button class="btn ghost" data-scclr type="button">Tutup laporan</button>' : `<button class="btn" data-scsave type="button"${ok ? '' : ' disabled'}>Simpan ${NF(ok)} data</button><button class="btn ghost" data-scclr type="button">Batal / kosongkan</button>`}</div>`;
   box.innerHTML = `<div class="mgrep" style="margin-top:14px">${h}</div>`;
 }
-function scSave() {
+let scSaving = false;
+async function scSave() {
   if (!can('sc') || !SCU.res || SCU.saved) return;
   const rows = SCU.res.rows.filter(x => x.st === 'new' || x.st === 'multi').map(x => ({ resi: x.it.resi, ts: x.ts, pic: x.it.pic, e: x.it.e }));
   if (!rows.length) return msg('#scMsg', 'Tidak ada data baru yang bisa disimpan.');
+  if (scSaving) return; scSaving = true;
+  const ready = await scEnsureDays(rows.map(r => dayWIB(r.ts))); scSaving = false;
+  if (!ready) return msg('#scMsg', 'Data scan lama tidak bisa diambil dari server, jadi belum disimpan. Periksa internet lalu coba lagi.');
+  if (SCU.saved) return;
   const P = scPlan(rows), before = scans;
   if (!P.added) return msg('#scMsg', 'Tidak ada data baru yang bisa disimpan (semua sudah ada).');
   scans = scans.filter(d => !(d.day in P.docs)).concat(...Object.values(P.docs)); scCache = null;
@@ -3103,14 +3126,16 @@ function scOpenEdit(ts, resi) {
 $('#scET').addEventListener('input', e => { const d = e.target.value.replace(/\D/g, '').slice(0, 6); e.target.value = d.length > 4 ? d.slice(0, 2) + ':' + d.slice(2, 4) + ':' + d.slice(4) : d.length > 2 ? d.slice(0, 2) + ':' + d.slice(2) : d });
 $('#scECancel').onclick = () => { $('#scmdl').hidden = true; scEdK = null };
 $('#scmdl').addEventListener('mousedown', e => { if (e.target === $('#scmdl')) { $('#scmdl').hidden = true; scEdK = null } });
-$('#scEOk').onclick = () => {
+$('#scEOk').onclick = async () => {
   if (!scEdK) return;
   const resi = scResi($('#scEResi').value), d = $('#scED').value, t = $('#scET').value.trim(), e = UN($('#scEE').value), pic = scPic($('#scEP').value);
   if (!resi) return msg('#scEMsg', 'No Resi wajib diisi.');
   if (!d) return msg('#scEMsg', 'Pilih tanggal scan.');
   const m = t.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/); if (!m || +m[1] > 23 || +m[2] > 59 || +(m[3] || 0) > 59) return msg('#scEMsg', 'Jam scan harus format 24 jam HH:MM:SS, mis. 14:30:05.');
   const ts = scTs(d + ' ' + m[1] + ':' + m[2] + ':' + (m[3] || '00')); if (ts === null) return msg('#scEMsg', 'Tanggal / jam scan tidak valid.');
-  const er = scEditRow(scEdK.ts, scEdK.resi, { resi, ts, pic, e }); if (er) return msg('#scEMsg', er);
+  const k = scEdK; if (!(await scEnsureDays([dayWIB(ts)]))) return msg('#scEMsg', 'Data tanggal itu tidak bisa diambil dari server. Coba lagi.');
+  if (scEdK !== k) return;
+  const er = scEditRow(k.ts, k.resi, { resi, ts, pic, e }); if (er) return msg('#scEMsg', er);
   SC_NEW.delete(scEdK.ts + '|' + scEdK.resi); $('#scmdl').hidden = true; scEdK = null; renderSc(); msg('#scMsg', 'Data scan berhasil diperbarui.', true);
 };
 [$('#scEResi'), $('#scED'), $('#scET'), $('#scEE'), $('#scEP')].forEach(x => x.addEventListener('keydown', e => { if (e.key === 'Enter') $('#scEOk').click() }));

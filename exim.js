@@ -78,9 +78,11 @@
       const [c, only] = spec.split(':'), col = db.collection(c);
       if (only) { const d = await col.doc(only).get(); if (d.exists) (data[c] = data[c] || {})[only] = d.data(); continue }
       let q = col;
-      if (DATED.includes(c)) { if (from) q = q.where('ts', '>=', from); if (to) q = q.where('ts', '<=', to) }
+      const boss = typeof hasRole !== 'function' || (!!me && hasRole('Owner')); // Dev ikut dianggap Owner
+      const min = !boss && typeof winCut === 'function' ? Math.max(from, winCut(c)) : from;
+      if (DATED.includes(c)) { if (min) q = q.where('ts', '>=', min); if (to) q = q.where('ts', '<=', to) }
       data[c] = await rows(q);
-      if (c === 'sjs' && (from || to)) for (const x of ['sent', 'seen']) { const d = await col.doc(x).get(); if (d.exists) data[c][x] = d.data() }
+      if (c === 'sjs' && (min || to)) for (const x of ['sent', 'seen']) { const d = await col.doc(x).get(); if (d.exists) data[c][x] = d.data() }
     }
     const pids = new Set();
     ['records', 'hlog'].forEach(c => Object.values(data[c] || {}).forEach(r => (r.pids || (r.pid ? [r.pid] : [])).forEach(p => pids.add(p))));
@@ -306,6 +308,34 @@
     bar.onclick = e => { const d = e.target.closest('[data-d]'); if (d) download(k, d.dataset.d); else if (e.target.closest('[data-up]') && canUp()) openUpload() };
     sec.prepend(bar); bars.push(bar);
   });
+  /* ---------- Tarik Data Lama (Owner / Dev) ---------- */
+  const isBoss = () => !!me && hasRole('Owner');
+  const PULL_PAGE = { picker: ['pg', 'in', 'pu', 'pk', 'gs'], packing: ['scn', 'sc', 'dj'], cod: ['cf'] }, PULL_TXT = { picker: '4 bulan', packing: '2 bulan', cod: '2 bulan' };
+  const pullSet = (grp, from) => { // from null = kembali ke batas normal
+    const p = pullGet() || { u: me.username, g: {} }; p.at = Date.now(); if (from === null) delete p.g[grp]; else p.g[grp] = from;
+    try { localStorage.setItem(pullKey(), JSON.stringify(p)) } catch (e) { return toast('Perangkat ini tidak bisa menyimpan pilihan.') }
+    location.reload();
+  };
+  const pulls = [];
+  Object.entries(PULL_PAGE).forEach(([grp, pages]) => pages.forEach(k => {
+    const sec = document.getElementById(k); if (!sec) return;
+    const box = document.createElement('div'); box.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px';
+    box.innerHTML = '<span class="hint" style="margin:0"></span><button type="button" class="btn ghost sm" data-pull>Tarik Data Lama</button><button type="button" class="btn ghost sm" data-pullx>Kembali ke ' + PULL_TXT[grp] + '</button>';
+    box.querySelector('[data-pullx]').onclick = () => { if (isBoss()) pullSet(grp, null) };
+    box.querySelector('[data-pull]').onclick = () => {
+      if (!isBoss()) return;
+      ask('<h3>Tarik Data Lama</h3><p class="hint">Isi tanggal awal, atau kosongkan untuk semua data. Makin jauh tanggalnya, makin banyak kuota baca Firebase terpakai. Berlaku 2 jam di perangkat ini.</p><p><label>Tampilkan data sejak <input type="date" data-a></label></p>', 'Tarik', m => {
+        const a = m.querySelector('[data-a]').value; pullSet(grp, a ? Date.parse(a + 'T00:00:00+07:00') : 0);
+      });
+    };
+    sec.prepend(box); pulls.push({ box, grp });
+  }));
+  const syncPull = () => pulls.forEach(({ box, grp }) => {
+    const p = pullGet(), on = !!p && grp in p.g, t = !on ? 'Menampilkan data ' + PULL_TXT[grp] + ' terakhir.' : p.g[grp] ? 'Menampilkan data lama sejak ' + new Date(p.g[grp] + 25200000).toISOString().slice(0, 10).split('-').reverse().join('-') + '.' : 'Menampilkan semua data.';
+    const s = box.querySelector('span'); if (s.textContent !== t) s.textContent = t;
+    box.style.display = me ? 'flex' : 'none'; box.querySelector('[data-pull]').hidden = !isBoss(); box.querySelector('[data-pullx]').hidden = !(isBoss() && on);
+  });
+  syncPull(); setInterval(syncPull, 1000);
   const sync = () => bars.forEach(b => { b.style.display = me ? 'flex' : 'none'; b.querySelector('[data-up]').hidden = !(PROJ === 'lama' && isDev()) });
   sync(); setInterval(sync, 1000);
 })();

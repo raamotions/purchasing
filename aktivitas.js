@@ -38,7 +38,7 @@
       <p class="hint" id="rdLocal" style="margin:4px 0 8px"></p>
       <div id="rdBody"></div>
       <p class="hint" style="margin-top:8px">Penyimpanan lokal perangkat ini: <b>${lsPct()}%</b> terpakai${lsPct() >= 85 ? ' (hampir penuh: hapus data situs bila aplikasi sering macet)' : ''}.</p>
-      <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><button type="button" class="btn" id="rdReload">Muat ulang statistik</button><button type="button" class="btn" id="rdWin">${off ? 'Semua data lama dimuat di perangkat ini (otomatis kembali dibatasi dalam 2 jam). Klik untuk membatasi sekarang' : 'Data dibatasi 30 hari (penjualan 45 hari). Klik untuk memuat semua data lama selama 2 jam di perangkat ini'}</button></div>`;
+      <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><button type="button" class="btn" id="rdReload">Muat ulang statistik</button><button type="button" class="btn" id="rdWin">${off ? 'Semua data lama dimuat di perangkat ini (otomatis kembali dibatasi dalam 2 jam). Klik untuk membatasi sekarang' : 'Data dibatasi (Picker 4 bulan, Packing & COD Gagal 2 bulan). Klik untuk memuat semua data lama selama 2 jam di perangkat ini'}</button></div>`;
     after.after(el);
     $('#rdDay').onchange = loadReads; $('#rdReload').onclick = loadReads;
     $('#rdWin').onclick = () => { try { localStorage.setItem('pp_winoff', off ? '0' : String(Date.now())) } catch (e) { } location.reload() };
