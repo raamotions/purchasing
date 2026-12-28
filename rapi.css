@@ -158,7 +158,7 @@
 .sj-q.on{background:var(--pri);border-color:var(--pri);color:#fff}
 .sj-qc{width:34px;text-align:center}
 .sj-qr td{font-size:13px;background:rgba(120,130,145,.1)}
-.sj-bt{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.sj-bt{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end;margin-left:auto}
 .sj-del,.sj-delall{width:auto;color:var(--bad)}
 .sj-delall{margin-left:auto;white-space:nowrap}
 .sj-seg{flex-wrap:wrap;align-items:center}
