@@ -115,10 +115,21 @@ function hgFillBiaya() { // angka dasar dari Acuan Hitung (tetap bisa diubah di 
   $('#hgAdmin').value = hgNum(c.admin); $('#hgOngkir').value = hgNum(c.ongkir); $('#hgAff').value = hgNum(c.aff);
 }
 $('#hgToko').onchange = () => { hgApplyRates(); hgShow() };
-const hgSearch = psearch($('#hgProd'), () => products.filter(p => !p.inp), p => {
+// Sumber pencarian: daftar Online & Sukses (nama + SKU terbaru). Database Produk hanya cadangan bila perangkat ini belum tersambung.
+const hgOs = () => window.osKatalog ? window.osKatalog() : null;
+const hgOpts = () => hgOs() || products.filter(p => !p.inp);
+window.hgSumber = () => {
+  const el = $('#hgSrc'); if (!el) return;
+  el.textContent = hgOs() ? 'Nama barang & SKU mengikuti Online & Sukses.'
+    : '⚠️ Belum tersambung ke Online & Sukses, nama barang masih dari Database Produk lama. Hubungkan di web utama › Database Produk.';
+};
+$('#hgProd').insertAdjacentHTML('afterend', '<p class="hint" id="hgSrc" style="margin:4px 0 8px"></p>');
+const hgSearch = psearch($('#hgProd'), hgOpts, (p, typed) => {
   hgP = p; const s = $('#hgVar'), v = p ? p.variants || [] : [];
   s.innerHTML = !p ? '<option value="">Pilih produk dulu</option>' : v.length ? '<option value="">Pilih variasi</option>' + v.map((x, i) => `<option value="${i}">${esc(x.n)}</option>`).join('') : '<option value="">Tanpa varian</option>';
   s.disabled = !v.length;
+  const t = String(typed || '').trim().toUpperCase(), i = t ? v.findIndex(x => String(x.sku || '').toUpperCase() === t) : -1;
+  if (i >= 0) s.value = String(i); // cari lewat SKU: variasi langsung terpilih
 });
 
 // ===== tab Tiktok / Shopee (gaya sama seperti SPX / J&T / Cargo di COD Gagal) =====
@@ -129,7 +140,7 @@ function hgOpen(pf) {
   ['#hgUang', '#hgAp', '#hgAr', '#hgAj', '#hgKg', '#hgCamp', '#hgRoi', '#hgKirim', '#hgCashP'].forEach(x => $(x).value = ''); HG_OPT.forEach(([c, w]) => { $(c).checked = false; $(w).hidden = true });
   $('#hgMin').value = '1'; hgMode = 'normal'; hgSearch.reset(); msg('#hgMsg', ''); hgFillToko(''); hgFillBiaya(); hgShow(); hgShown = 7; hgHist();
 }
-window.renderHg = () => hgOpen(hgPf || 'tiktok');
+window.renderHg = () => { hgSumber(); hgOpen(hgPf || 'tiktok') };
 $$('[data-hgpf]').forEach(b => b.onclick = () => hgOpen(b.dataset.hgpf));
 
 // ===== submit -> riwayat =====

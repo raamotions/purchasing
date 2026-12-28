@@ -26,6 +26,44 @@
   const info = (t, ok) => { const m = $('#osMsg'); if (m) { m.textContent = t; m.className = 'msg' + (ok ? ' ok' : ''); } };
   const later = () => { clearTimeout(timer); timer = setTimeout(run, 1500); };
 
+  /* Daftar barang PERSIS seperti di Online & Sukses saat ini (dipakai pencarian Admin > Hitungan).
+     Tidak menyentuh Database Produk: nama lama di sana tidak ikut muncul di Hitungan. */
+  const CACHE = 'pp_os_katalog';
+  let katalog = null;
+  try { katalog = JSON.parse(localStorage.getItem(CACHE) || 'null'); } catch (e) { }
+  window.osKatalog = () => katalog;
+
+  function susunKatalog(list) {
+    const latest = new Map(); // jenis + SKU -> data terbaru
+    const when = it => Number(it.updatedAt) || Number(it.createdAt) || 0;
+    list.forEach(it => {
+      const sku = pdSkuKey(it.sku); if (!sku) return;
+      const k = (it.kind === 'gabungan' ? 'g|' : 's|') + sku.replace(/\s/g, ''), old = latest.get(k);
+      if (!old || when(it) >= when(old)) latest.set(k, it);
+    });
+    const group = new Map(), seen = new Set(); // nama produk -> daftar warna + SKU
+    latest.forEach(it => {
+      const sku = pdSkuKey(it.sku), s = split(it.name); if (!s.name) return;
+      const key = s.name + '|' + s.color + '|' + sku; if (seen.has(key)) return; seen.add(key);
+      const m = /1(\d{2})0\d{2}$/.exec(sku), code = it.variant || (m && m[1]) || '00';
+      (group.get(s.name) || group.set(s.name, []).get(s.name)).push({ color: s.color, sku, extra: customVar[code] || VAR[code] || '' });
+    });
+    return [...group].sort((a, b) => a[0].localeCompare(b[0])).map(([name, rows]) => {
+      const p = { id: 'os:' + name, name, variants: [] };
+      if (rows.length === 1 && !rows[0].color) { p.sku = rows[0].sku; return p; }
+      const count = (f) => rows.reduce((m, r) => m.set(f(r), (m.get(f(r)) || 0) + 1), new Map());
+      const base = r => r.color || 'TANPA WARNA', dup = count(base);
+      const full = r => dup.get(base(r)) > 1 && r.extra ? base(r) + ' ' + r.extra : base(r), dup2 = count(full);
+      p.variants = rows.map(r => ({ n: dup2.get(full(r)) > 1 ? full(r) + ' [' + r.sku + ']' : full(r), sku: r.sku })).sort((a, b) => a.n.localeCompare(b.n));
+      return p;
+    });
+  }
+  function simpanKatalog(list) {
+    katalog = list;
+    try { list ? localStorage.setItem(CACHE, JSON.stringify(list)) : localStorage.removeItem(CACHE); } catch (e) { }
+    if (window.hgSumber) hgSumber();
+  }
+
   function run() {
     if (!ready || !items.length) return;
     const key = s => pdSkuKey(s).replace(/\s/g, '');
@@ -90,7 +128,11 @@
         s.docs.map(d => d.data()).forEach(o => { if (o.type === 'color') custom.push(normName(o.name)); else customVar[o.code] = normName(o.name); });
       }).catch(() => { }).then(() => {
         if (!auth.currentUser) return;
-        unsub = os.collection('items').onSnapshot(s => { items = s.docs.map(d => d.data()); later(); },
+        unsub = os.collection('items').onSnapshot(s => {
+          items = s.docs.map(d => d.data());
+          if (items.length || !s.metadata.fromCache) simpanKatalog(susunKatalog(items));
+          later();
+        },
           () => info('Akses ditolak. Pastikan akun sudah di-ACC Owner di Online & Sukses.'));
       });
     });
@@ -105,7 +147,7 @@
         await auth.signInWithEmailAndPassword(email, pass); $('#osPass').value = '';
       } catch (e) { info('Gagal masuk: username / password salah atau tidak ada koneksi.'); }
     };
-    $('#osOff').onclick = () => auth.signOut();
+    $('#osOff').onclick = () => { simpanKatalog(null); auth.signOut(); };
     $('#osNow').onclick = run;
   }
 
