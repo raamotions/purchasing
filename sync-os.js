@@ -62,6 +62,7 @@
     katalog = list;
     try { list ? localStorage.setItem(CACHE, JSON.stringify(list)) : localStorage.removeItem(CACHE); } catch (e) { }
     if (window.hgSumber) hgSumber();
+    skuC = null; if (db) refreshSoon(); // kolom SKU di Pengajuan / Purchase ikut diperbarui
   }
 
   function run() {

@@ -625,13 +625,20 @@ $('#pgSubmit').onclick = () => {
   const th = parseInt($('#pgTh').value, 10);
   if (!(th >= 1 && th <= TAHAP_MAX)) return msg('#pgMsg', 'Pilih tahap pengajuan (wajib).');
   if (!tahapOk(th, adm, src, dayWIB(Date.now()))) return msg('#pgMsg', tahapErr(th, adm, src));
-  const ops = []; let np = null, nvAdded = null;
+  const ops = []; let np = null, nvAdded = null, isiWarna = pgNew;
+  if (!(prod && !prod.gd && (vr ? vr.sku : !isiWarna && prod.sku))) { // belum ber-SKU: cari produk ber-SKU yang namanya sama
+    skuC = null;
+    const nm = prod ? prod.name : typed, wrn = isiWarna ? $('#pgVarName').value : vr ? vr.n : '', hit = skuCocok(nm, wrn);
+    const p = hit && products.find(x => normName(x.name) === normName(hit.p.name)); // harus sudah ada di Database Produk
+    const v = p && hit.v ? (p.variants || []).find(x => normName(x.n) === normName(hit.v.n)) : null;
+    if (p && (hit.v ? v : !(p.variants || []).length)) { prod = p; vr = v; isiWarna = false }
+  }
   if (!prod || prod.gd) { // produk yang belum ada di Database Produk: masuk ke "List Produk Inputan" (bisa dihapus Owner)
     const g = prod; np = prod = { id: uid(), name: g ? g.name : typed, variants: g ? g.variants.map(v => ({ n: v.n, c: v.c })) : [], inp: true, by: adm, ts: Date.now() };
     if (vr) vr = prod.variants.find(v => v.n === vr.n) || null;
     products.push(np);
   }
-  if (pgNew) { // warna diketik: pakai varian yang sama jika sudah ada, kalau belum tambahkan ke produk yang sama
+  if (isiWarna) { // warna diketik: pakai varian yang sama jika sudah ada, kalau belum tambahkan ke produk yang sama
     const vt = normName($('#pgVarName').value);
     if (!vt) { if (np) products.pop(); return msg('#pgMsg', 'Warna wajib diisi. Ketik nama warna, mis. MERAH.') }
     vr = prod.variants.find(v => normName(v.n) === vt);
@@ -678,11 +685,34 @@ function skuIdx() {
     else if (p.sku && !m.has(nm + '|')) m.set(nm + '|', p.sku) });
   return skuC = m;
 }
+/* Nama ketikan manual: "BASTEP NON LOGO" + HIJAU = "BASTEP NON LOGO GREEN". Nama warna Indonesia/Inggris, tanda baca, spasi dobel,
+   dan huruf besar/kecil dianggap sama. Urutan kata tetap harus sama. Bila cocok ke lebih dari satu SKU, tidak ditebak. */
+const skuKata = t => {
+  let s = ' ' + String(t || '').toLowerCase().replace(/\(\s*imp\/\d*-?\s*\)/g, ' ').replace(/(\d)[.,](?=\d)/g, '$1d').replace(/[^a-z0-9+]+/g, ' ').trim() + ' ';
+  s = s.replace(/ merah muda(?= )/g, ' pink').replace(/ abu abu(?= )/g, ' abu').replace(/ biru es(?= )/g, ' ice blue');
+  return s.trim().split(' ').map(w => { const g = WARNA_SAMA.find(x => x.includes(w)); return g ? g[0] : w }).join(' ');
+};
+const skuKunci = (nama, vn) => { const n = skuKata(nama), v = skuKata(vn); return !v || (' ' + n).endsWith(' ' + v) ? n : n + ' ' + v };
+function skuPeta(list) { // kunci -> { sku, p, v }; null = lebih dari satu SKU (ragu)
+  const m = new Map();
+  list.forEach(p => (p.variants && p.variants.length ? p.variants : [null]).forEach(v => {
+    const sku = String((v ? v.sku : p.sku) || '').trim(); if (!sku) return;
+    const k = skuKunci(p.name, v ? v.n : ''), old = m.get(k);
+    if (old === undefined) m.set(k, { sku, p, v }); else if (old && old.sku.toUpperCase() !== sku.toUpperCase()) m.set(k, null);
+  }));
+  return m;
+}
+function skuCocok(nama, vn) { // Online & Sukses (terbaru) dulu, lalu Database Produk
+  const c = skuIdx(), k = skuKunci(nama, vn); if (!k) return null;
+  if (!c.os) { c.os = skuPeta((window.osKatalog && window.osKatalog()) || []); c.db = skuPeta(products) }
+  return c.os.has(k) ? c.os.get(k) : c.db.get(k) || null;
+}
 function skuOf(r) {
   const k = normName(r.prod) + '|' + normName(r.vn), m = skuIdx();
   if (m.has(k)) return m.get(k);
-  if (r.rid === undefined && r.pid) { const p = products.find(x => String(x.id) === String(r.pid)); if (p) { const vn = normName(r.vn), v = (p.variants || []).find(x => normName(x.n) === vn); return v ? v.sku || '' : (p.variants || []).length ? '' : p.sku || '' } }
-  return '';
+  if (r.rid === undefined && r.pid) { const p = products.find(x => String(x.id) === String(r.pid)); if (p) { const vn = normName(r.vn), v = (p.variants || []).find(x => normName(x.n) === vn), s = v ? v.sku : (p.variants || []).length ? '' : p.sku; if (s) return s } }
+  const hit = skuCocok(r.prod, r.vn);
+  return hit ? hit.sku : '';
 }
 const skuTxt = r => skuOf(r) || '-';
 const rowQ = (r, q) => tokOk(normName(r.prod) + ' ' + normName(r.vn) + ' ' + String(skuOf(r)).toUpperCase(), q); // cari produk / varian / SKU
