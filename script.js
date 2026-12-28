@@ -1287,7 +1287,7 @@ function renderTable() {
       return `<details class="gp" data-k="${esc(kk)}" ${openState[kk] ? 'open' : ''}><summary>
         <span class="gi"><span class="gn"><b>Purchase</b> <small class="gtm">${hm(ts0) === hm(Math.max(...L.map(r => r.ts))) ? hm(ts0) : hm(ts0) + ' – ' + hm(Math.max(...L.map(r => r.ts)))}</small></span> · ${L.length} barang · ${NF(tot)} pcs
           <span class="gt">${sjs.length ? '<span class="tag">SJ ' + esc(sjs.join(', ')) + '</span>' : ''}${L[0].tahap ? '<span class="tag">' + thLbl(L[0].tahap) + '</span>' : ''}${srcs.map(s => '<span class="tag">' + esc(s) + '</span>').join('')}<span class="tag">${esc(adms.join(', ') || '-')}</span><span class="tag ${full ? 'in' : 'out'}">${full ? 'Lengkap' : 'Kurang'}</span></span></span>
-        <span class="ga"><button class="btn ghost sm" data-gdl="${esc(k)}" type="button" title="Download grup ini sebagai Excel">Download Excel</button><button class="btn ghost sm" data-gpdf="${esc(k)}" type="button" title="Download grup ini sebagai PDF">Download PDF</button><button class="btn ghost sm" data-gedit="${esc(k)}" type="button">Edit</button><button class="btn sm dng gsep" data-gdel="${esc(k)}" type="button" title="Hapus SEMUA barang dalam grup ini">Hapus grup</button></span></summary>
+        <span class="ga"><button class="btn ghost sm" data-gdl="${esc(k)}" type="button" title="Download grup ini sebagai Excel">Download Excel</button><button class="btn ghost sm" data-gpdf="${esc(k)}" type="button" title="Download grup ini sebagai PDF">Download PDF</button><button class="btn ghost sm" data-gedit="${esc(k)}" type="button">Edit</button>${canMove() ? `<button class="btn ghost sm" data-gmove="${esc(k)}" type="button" title="Pindahkan grup ini ke tanggal lain">📅 Pindah tanggal</button>` : ''}<button class="btn sm dng gsep" data-gdel="${esc(k)}" type="button" title="Hapus SEMUA barang dalam grup ini">Hapus grup</button></span></summary>
         <div class="gpb"><div class="gph">Foto surat jalan: ${(() => { const ps = [...new Set([].concat(...L.map(recPids)))]; return ps.length ? ps.map(p => '<span>' + esc((L.find(r => recPids(r).includes(p)) || {}).sj || '') + ' ' + photoCell(p) + '</span>').join(' ') : '-' })()}</div>
         <div class="tw"><table><thead><tr><th>No</th><th>Jam</th><th>No. SJ</th><th>SKU</th><th>Produk</th><th>Varian</th><th>Ada / Diminta</th><th>Status</th><th>Asal</th><th></th></tr></thead><tbody>${L.map(rowHtml).join('')}</tbody></table></div></div></details>`;
     }).join('');
@@ -1298,7 +1298,7 @@ function renderTable() {
   $('#grp').innerHTML = (rows.length ? sumBar([stag('Total grup', NF(new Set(rows.map(gKey)).size)), stag('Total data', NF(rows.length)), stag('Total item', NF(sumK2(latestRec(rows), r => r.ada)) + ' pcs')]) : '') + (rows.length ? Object.keys(g).sort().reverse().map(y => {
     const ms = Object.keys(g[y]).sort().reverse(), cnt = ms.reduce((s, m) => s + g[y][m].length, 0), ky = 'y' + y;
     return `<details class="yr" data-k="${ky}" ${isOpen(ky, y === now.slice(0, 4)) ? 'open' : ''}><summary>${y} <span class="tag">${cnt} data</span></summary>` +
-      ms.map(m => { const km = 'm' + y + m; return `<details class="mo" data-k="${km}" ${isOpen(km, y + '-' + m === now.slice(0, 7)) ? 'open' : ''}><summary>${BLN[+m - 1]} ${y} <span class="tag">${g[y][m].length} data</span></summary>${dayBlocks(g[y][m], dayWIB, 'd', isOpen, d => d === now, tbl, L => ` <button class="btn ghost sm" data-dmove="${dayWIB(L[0].ts)}" type="button" title="Pindahkan semua barang di tanggal ini">📅 Pindah tanggal</button>`)}</details>` }).join('') + '</details>';
+      ms.map(m => { const km = 'm' + y + m; return `<details class="mo" data-k="${km}" ${isOpen(km, y + '-' + m === now.slice(0, 7)) ? 'open' : ''}><summary>${BLN[+m - 1]} ${y} <span class="tag">${g[y][m].length} data</span></summary>${dayBlocks(g[y][m], dayWIB, 'd', isOpen, d => d === now, tbl)}</details>` }).join('') + '</details>';
   }).join('') : '<div class="empty">Belum ada data purchase.</div>');
 }
 $('#grp').addEventListener('click', e => { if (e.target.closest('button')) return; const s = e.target.closest('summary'); if (s) { const d = s.parentElement; openState[d.dataset.k] = !d.open } });
@@ -1307,7 +1307,7 @@ $('#fToggle').onclick = () => $('#fl').classList.toggle('open');
 $('#reset').onclick = () => { FIL.forEach(s => $(s).value = ''); [$('#fqProd'), $('#fqSj')].forEach(i => i._upd && i._upd()); renderTable() };
 $('#grp').onclick = e => {
   const t = e.target.closest('button') || e.target;
-  if (t.dataset.dmove) return openMove(t.dataset.dmove);
+  if (t.dataset.gmove) return openMove(t.dataset.gmove);
   if (t.dataset.gdl) return puExcel(gItems(t.dataset.gdl));
   if (t.dataset.gpdf) return puPdf(gItems(t.dataset.gpdf));
   if (t.dataset.gedit) return openGEdit(t.dataset.gedit);
@@ -1363,12 +1363,14 @@ const closeGEdit = () => { $('#gpmdl').hidden = true; gEd = null };
 $('#gpCancel').onclick = closeGEdit;
 $('#gpmdl').onclick = e => { if (e.target.id === 'gpmdl') closeGEdit(); const b = e.target.closest('[data-gpe]'); if (b) { const id = b.dataset.gpe; closeGEdit(); openEdit(id) } };
 
-/* ---------- pindahkan semua barang satu grup harian ke tanggal lain (wajib kode) ---------- */
-let mvDay = '';
-const mvItems = () => records.filter(r => mine(r) && dayWIB(r.ts) === mvDay); // semua barang di tanggal itu, tidak terpengaruh filter
-function openMove(day) {
-  mvDay = day; const L = mvItems(); if (!L.length) return;
-  $('#mvInfo').textContent = L.length + ' barang dalam ' + uniq(L.map(gKey)) + ' grup pada ' + dLong(L[0].ts) + ' akan dipindahkan. Jam tetap sama.';
+/* ---------- pindahkan satu grup Purchase ke tanggal lain (khusus Owner / Dev, wajib kode) ---------- */
+let mvKey = '';
+const canMove = () => !!me && roleList().some(r => r === 'Owner' || r === 'Dev');
+const mvItems = () => gItems(mvKey); // semua barang di grup itu, tidak terpengaruh filter
+function openMove(k) {
+  if (!canMove()) return;
+  mvKey = k; const L = mvItems(); if (!L.length) return;
+  $('#mvInfo').textContent = 'Grup ' + (L[0].tahap ? thLbl(L[0].tahap) + ' · ' : '') + L[0].src + ' · Admin ' + (L[0].adm || '-') + ' · ' + dLong(L[0].ts) + ' · ' + L.length + ' barang. Jam tetap sama.';
   $('#mvDate').value = ''; $('#mvCode').value = ''; msg('#mvMsg', ''); $('#mvmdl').hidden = false;
 }
 const closeMove = () => { $('#mvmdl').hidden = true };
@@ -1378,7 +1380,7 @@ $('#mvSave').onclick = () => {
   const d = $('#mvDate').value, L = mvItems();
   if (!d) return msg('#mvMsg', 'Pilih tanggal tujuan.');
   if (!codeOk('#mvCode')) return msg('#mvMsg', 'Kode 6 digit salah.');
-  if (!L.length) return closeMove();
+  if (!L.length || !canMove()) return closeMove();
   if (d === ymd(L[0].ts)) return msg('#mvMsg', 'Tanggal tujuan sama dengan tanggal asal.');
   puInfo();
   // "ada" tersimpan kumulatif per pengajuan: catat jumlah masuk tiap baris lebih dulu agar totalnya tetap benar bila urutan waktunya berubah
@@ -1389,9 +1391,9 @@ $('#mvSave').onclick = () => {
   rids.forEach(rid => { let sum = 0; records.filter(r => r.rid === rid).sort((a, b) => a.ts - b.ts || (a.id < b.id ? -1 : 1)).forEach(r => { sum += got.get(r.id); r.ada = sum }) });
   const changed = [...touched.values()].filter(r => r.ts !== before.get(r.id).ts || r.ada !== before.get(r.id).ada);
   const ops = changed.map(r => ['records', 'set', r]);
-  ops.push(logH('PURCHASE', 'edit', 'Pindah tanggal ' + mvDay.split('-').reverse().join('/') + ' → ' + d.split('-').reverse().join('/') + ' · ' + gLab(L), changed.map(r => ({ c: 'records', b: before.get(r.id), a: cl(r) }))));
+  ops.push(logH('PURCHASE', 'edit', 'Pindah tanggal grup ' + dayWIB(before.get(L[0].id).ts).split('-').reverse().join('/') + ' → ' + d.split('-').reverse().join('/') + ' · ' + gLab(L), changed.map(r => ({ c: 'records', b: before.get(r.id), a: cl(r) }))));
   if (!commit(ops)) return msg('#mvMsg', 'Penyimpanan penuh.');
-  openState['d' + d] = true; openState['y' + d.slice(0, 4)] = true; openState['m' + d.slice(0, 4) + d.slice(5, 7)] = true;
+  openState['g' + gKey(L[0])] = true; openState['d' + d] = true; openState['y' + d.slice(0, 4)] = true; openState['m' + d.slice(0, 4) + d.slice(5, 7)] = true;
   closeMove(); renderTable();
 };
 
