@@ -433,16 +433,28 @@ function cfPinBar() {
   cfPinEl.innerHTML = `Menunggu scan <b>${esc(cfPin.r)}</b> · masuk grup ${esc(cfDay(cfPin.day) || 'hari ini')}${cfPin.eks ? ' · ' + esc(cfPin.eks) : ''}${g ? ' · Karung ' + g.n : ''} <button class="btn ghost sm" type="button" id="cfPinX">Batal</button>`;
   cfPinEl.hidden = false; $('#cfPinX').onclick = () => { cfPin = null; cfPinBar() };
 }
-function cfPinStart(p) { // p: {r, day, eks}. Hasil scan resi ini masuk ke grup harian & karung yang sama
-  const en = cfEntry(p.r);
-  cfPin = { r: p.r, keys: [p.r, en && en.resi, en && en.ret].filter(Boolean), day: p.day, eks: p.eks }; cfPinBar();
-  const cam = $('#cfCam'); cam.scrollIntoView({ block: 'center', behavior: 'smooth' }); if (!cfStream) cam.click();
+// Scan Sekarang: No. Manifest langsung tercatat sudah discan (tanpa kamera), sama seperti diketik manual; masuk grup & karung sesuai tanggal manifestnya
+function cfScanNow(p, krg, eks) {
+  const en = cfEntry(p.r), r = scResi(p.r);
+  if (krg) $('#cfKrg').value = krg;
+  cfPin = { r: p.r, keys: [r, p.r, en && en.resi, en && en.ret].filter(Boolean), day: p.day, eks: p.eks || eks };
+  cfSubmit(p.r, null, true);
+  cfPin = null; cfPinBar();
 }
 function cfAsk(p) { // p: {r, day, eks, toko}
-  cfAskEl.innerHTML = `<div class="cfp-box"><div class="cfp-t" style="color:#1c3550">Scan sekarang?</div><div class="cfp-d"><b>${esc(p.r)}</b>${p.toko ? '<br>' + esc(p.toko) : ''}<br>Hasil scan masuk ke grup ${esc(cfDay(p.day) || 'hari ini')}${p.eks ? ' · ' + esc(p.eks) : ''}, karung yang sama (tidak menambah karung baru).</div><div class="cfp-b"><button class="btn ghost" type="button" id="cfAskX">Batal</button><button class="btn" type="button" id="cfAskGo">Scan sekarang</button></div></div>`;
+  // jumlah karung & ekspedisi hanya ditanyakan bila belum diketahui
+  const g = cfGroups(codfail).filter(z => z.day === (p.day || dayWIB(Date.now())) && z.eks === p.eks).sort((a, b) => b.t1 - a.t1)[0];
+  const krg = parseInt($('#cfKrg').value, 10) || (g && g.krg) || 0, needE = !p.eks && !$('#cfMEks').value;
+  cfAskEl.innerHTML = `<div class="cfp-box"><div class="cfp-t" style="color:#1c3550">Scan sekarang?</div><div class="cfp-d"><b>${esc(p.r)}</b>${p.toko ? '<br>' + esc(p.toko) : ''}<br>Langsung tercatat sudah discan di grup ${esc(cfDay(p.day) || 'hari ini')}${p.eks ? ' · ' + esc(p.eks) : ''}.</div>${needE ? `<label>Ekspedisi</label><select id="cfAskE">${$('#cfMEks').innerHTML}</select>` : ''}${krg > 0 ? '' : '<label>Jumlah Karung (PCS)</label><input id="cfAskK" type="number" min="1" inputmode="numeric">'}<div class="cfp-b"><button class="btn ghost" type="button" id="cfAskX">Batal</button><button class="btn ghost" type="button" id="cfAskCp">Salin No.</button><button class="btn" type="button" id="cfAskGo">Scan Sekarang</button></div></div>`;
   cfAskEl.hidden = false; const close = () => { cfAskEl.hidden = true };
   $('#cfAskX').onclick = close;
-  $('#cfAskGo').onclick = () => { close(); cfPinStart(p) };
+  $('#cfAskCp').onclick = () => navigator.clipboard.writeText(p.r).then(() => toast('Nomor ' + p.r + ' disalin'), () => toast('Gagal menyalin nomor'));
+  $('#cfAskGo').onclick = () => {
+    const k = krg || parseInt($('#cfAskK').value, 10), e = needE ? $('#cfAskE').value : '';
+    if (!(k > 0)) return $('#cfAskK').focus();
+    if (needE && !e) return $('#cfAskE').focus();
+    close(); cfScanNow(p, k, e);
+  };
 }
 cfAskEl.addEventListener('mousedown', e => { if (e.target === cfAskEl) cfAskEl.hidden = true });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { cfAskEl.hidden = true; if (!cfPop.hidden) cfPopClose() } });
@@ -464,7 +476,7 @@ function cfFullGroup(eks, krg, day) { // karung terakhir ekspedisi ini hari ini,
 const cfOvM = ['cfOvMdl', 'cfOvNewMdl', 'cfOvSureMdl'];
 let cfOvCb = null;
 function cfOvShow(id) { cfOvM.forEach(m => { $('#' + m).hidden = m !== id }); cfHold = !!id }
-function cfOvDone(d) { cfOvShow(''); const f = cfOvCb; cfOvCb = null; if (f) f(d) } // d = keputusan, atau null bila dibatalkan
+function cfOvDone(d) { cfOvShow(''); const f = cfOvCb; cfOvCb = null; if (f) f(d); while (cfWait.length && !cfOvCb) cfSubmit(cfWait.shift()) } // d = keputusan, atau null bila dibatalkan
 function cfOverAsk(c, cb) {
   cfOvCb = cb;
   $('#cfOvEks').innerHTML = $('#cfMEks').innerHTML; $('#cfOvEks').value = c.eks; $('#cfOvKrg').value = c.krg;
@@ -484,14 +496,16 @@ function cfOverAsk(c, cb) {
   };
   cfOvShow('cfOvMdl'); $('#cfOvYes').focus();
 }
-cfOvM.forEach(m => $('#' + m).addEventListener('mousedown', ev => { if (ev.target === $('#' + m)) cfOvDone(null) })); // ketuk di luar = batalkan scan ini
+// ketukan di luar popup sengaja diabaikan: dulu membatalkan scan tanpa disadari
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && cfOvM.some(m => !$('#' + m).hidden)) cfOvDone(null) });
 
-function cfSubmit(raw, ov) { // ov: keputusan dari popup karung penuh {mode:'new'} atau {mode:'extend', kid}
-  const inp = $('#cfResi'), resi = scResi(raw), mm = $('#cfMsg'), cam = !!cfStream;
+const cfWait = []; // scan yang masuk selagi popup karung penuh belum dijawab
+function cfSubmit(raw, ov, direct) { // direct: dari tombol Scan Sekarang (hasil selalu tampil sebagai popup). ov: keputusan dari popup karung penuh {mode:'new'} atau {mode:'extend', kid}
+  const inp = $('#cfResi'), resi = scResi(raw), mm = $('#cfMsg'), cam = !!cfStream || !!direct;
   const back = () => { inp.value = ''; if (!cfStream && cfFine()) inp.focus() };
   const fail = (t, kind) => { msg('#cfMsg', t); mm.classList.add('bad'); snBeep(true); if (navigator.vibrate) navigator.vibrate([90, 50, 90]); if (cam) cfPopShow(kind === 'dup' ? 'dup' : 'bad', kind === 'dup' ? 'DUPLIKAT' : 'GAGAL', t, true); back() };
   if (!resi) return;
+  if (cfOvCb && !ov) { if (!cfWait.includes(resi)) cfWait.push(resi); snBeep(true); inp.value = ''; return msg('#cfMsg', resi + ' antre (' + cfWait.length + '). Jawab dulu popup karung penuh.') }
   mm.classList.remove('bad');
   if (!me) return fail('Masuk dengan akun terlebih dulu agar hasil scan tercatat atas nama Anda.');
   const pin = cfPin && cfPin.keys.includes(resi) ? cfPin : null; // resi yang dipilih dari daftar: masuk grup & karung yang sama
@@ -508,17 +522,30 @@ function cfSubmit(raw, ov) { // ov: keputusan dari popup karung penuh {mode:'new
   const rec = { id: 'cf_' + uid(), ts, day, resi, eks, krg: krgRec, kid, st: 'Baik', ds: '', adm: me.name };
   const extra = past ? cfPlace(rec, day) : grown; // karung hari itu: pakai yang terakhir, bila penuh isinya bertambah
   codfail.push(rec);
+  if (db) cfOutSave(Object.assign(cfOut(), { [rec.id]: Object.assign({}, rec) }));
   if (!commit([['codfail', 'set', rec]].concat(extra.map(z => ['codfail', 'set', z])))) { codfail.pop(); grown.forEach((z, i) => { z.krg = oldK[i] }); return fail('Penyimpanan penuh, data tidak tersimpan.') }
   if (ov && ov.mode === 'extend') { $('#cfKrg').value = krgRec; store.set('cf_krg', krgRec) } // kolom Jumlah Karung ikut 21 supaya scan berikutnya mengacu ke karung ini
   if (!past) cfNew = false;
   if (pin) { cfPin = null; cfPinBar() }
   const kid2 = rec.kid, krg2 = rec.krg, n = codfail.filter(x => x.kid === kid2).length, inMf = cfM().some(m => cfKey(m.r) === cfKey(resi)) || (() => { const en = cfEntry(resi); return !!en && cfM().some(m => cfKey(m.r) === cfKey(en.resi) || cfKey(m.r) === cfKey(en.ret)) })();
   const info = eks + ' · ' + n + '/' + krg2 + ' PCS' + (n >= krg2 ? ' (karung penuh)' : '') + (past ? ' · grup ' + cfDay(day) : '');
-  if (cfM().length && !inMf) { msg('#cfMsg', '⚠ ' + resi + ' tersimpan, tapi TIDAK ADA di manifest.'); mm.classList.add('bad'); snBeep(true); if (navigator.vibrate) navigator.vibrate([90, 50, 90]); if (cam) cfPopShow('ok', 'BERHASIL', resi + '\n' + info, true, '⚠ Tidak ada di manifest') }
+  if (cfM().length && !inMf) { msg('#cfMsg', '⚠ ' + resi + ' tersimpan, tapi TIDAK ADA di manifest.'); mm.classList.add('bad'); snBeep(true); if (navigator.vibrate) navigator.vibrate([90, 50, 90]); if (cam) cfPopShow('dup', 'CEK RESI', resi + '\n' + info, true, '⚠ Tersimpan, tapi TIDAK ADA di manifest. Pastikan barcode yang discan adalah No. Resi.') }
   else { msg('#cfMsg', '✓ ' + resi + ' tersimpan · ' + info, true); snBeep(false); if (navigator.vibrate) navigator.vibrate(60); if (cam) cfPopShow('ok', 'BERHASIL', resi + '\n' + info, false) }
   cfTab = cfCat(eks); store.set('cf_tab', cfTab); // tab pindah ke ekspedisi yang baru discan supaya hasilnya langsung terlihat
   openState['cfd' + day] = true; back(); renderCf(true);
 }
+// alat scanner: tetap terbaca walau kursor tidak di kolom resi (mis. popup sedang terbuka atau layar baru disentuh)
+let cfGun = '', cfGunT = 0;
+document.addEventListener('keydown', e => {
+  if (!$('#cf').classList.contains('on') || e.ctrlKey || e.metaKey || e.altKey || e.target.matches('input,textarea,select')) return;
+  const now = Date.now(); if (now - cfGunT > 80) cfGun = ''; cfGunT = now; // ketikan scanner sangat cepat
+  if (e.key === 'Enter') { if (cfGun.length >= 8) { e.preventDefault(); e.stopPropagation(); cfSubmit(cfGun) } cfGun = '' }
+  else if (e.key.length === 1) cfGun += e.key;
+}, true);
+// penanda scan yang belum sampai server (baris tetap hijau, data aman di perangkat ini)
+const cfOutEl = document.createElement('div'); cfOutEl.className = 'msg'; cfOutEl.style.textAlign = 'center'; $('#cfMsg').after(cfOutEl);
+function cfOutInfo() { const n = Object.keys(cfOut()).length; cfOutEl.textContent = n ? '⏳ ' + n + ' scan sedang / menunggu dikirim ke server. Tersimpan di perangkat ini; jangan hapus data browser.' : '' }
+cfOutInfo();
 $('#cfResi').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); cfSubmit($('#cfResi').value) } });
 $('#cfAdd').onclick = () => cfSubmit($('#cfResi').value);
 let cfStream = null, cfTimer = null;
@@ -1122,9 +1149,10 @@ function cfBsEksPaint() { }
     if (!el) return;
     el.addEventListener('click', e => { // fase capture: lebih dulu daripada "scan sekarang" / buka-tutup grup
       if (cfSel.size || Date.now() - cfLP < 800) return; // mode tandai banyak baris tetap seperti biasa
+      if (e.target.closest('tr[data-cfpin]') && !e.target.closest('button,select,input,a')) return; // belum discan: ketukan di mana pun membuka "Scan sekarang"
       const c = cellOf(e); if (!c) return;
       e.preventDefault(); e.stopPropagation(); copy(c.v);
     }, true);
-    el.addEventListener('mouseover', e => { const c = cellOf(e); if (c && !c.td.title) { c.td.style.cursor = 'pointer'; c.td.title = 'Klik untuk menyalin nomor' } });
+    el.addEventListener('mouseover', e => { const c = e.target.closest('tr[data-cfpin]') ? null : cellOf(e); if (c && !c.td.title) { c.td.style.cursor = 'pointer'; c.td.title = 'Klik untuk menyalin nomor' } });
   });
 })();

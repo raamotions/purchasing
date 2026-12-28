@@ -188,6 +188,21 @@ function fixAdm(c, arr, cache) { // data lama berhuruf kecil ikut dikapitalkan; 
   return arr;
 }
 // ops: [['koleksi','set',objek] | ['koleksi','del',id]]
+/* ---------- antrean scan COD Gagal: scan baru disimpan di perangkat sampai server mengonfirmasi, jadi tidak hilang walau halaman di-refresh / koneksi putus ---------- */
+const cfOutKey = () => 'pp_cfq_' + PROJ;
+const cfOut = () => store.get(cfOutKey(), {});
+const cfOutBusy = new Set();
+function cfOutSave(m) { store.set(cfOutKey(), m); if (window.cfOutInfo) cfOutInfo() }
+function cfOutDone(sent) { const m = cfOut(); sent.forEach(v => { if (m[v.id] && JSON.stringify(m[v.id]) === JSON.stringify(v)) delete m[v.id] }); cfOutSave(m) } // yang diubah sesudah dikirim tetap antre
+const cfOutMerge = a => { const have = new Set(a.map(x => x.id)); return a.concat(Object.values(cfOut()).filter(x => !have.has(x.id))) };
+function cfFlush() { // kirim ulang yang belum terkonfirmasi (lebih dari 20 detik)
+  if (!db) return;
+  Object.values(cfOut()).filter(v => !cfOutBusy.has(v.id) && Date.now() - v.ts > 20000).forEach(v => {
+    cfOutBusy.add(v.id);
+    db.collection('codfail').doc(v.id).set(v).then(() => cfOutDone([v])).catch(failSync).then(() => cfOutBusy.delete(v.id));
+  });
+}
+setInterval(cfFlush, 15000); window.addEventListener('online', cfFlush);
 function commit(ops = []) {
   if (!db) {
     const used = new Set([].concat(...records.map(recPids), ...hlog.map(h => h.pids || [])));
@@ -196,14 +211,17 @@ function commit(ops = []) {
     if (!ok) loadLocal();
     return ok;
   }
+  { const m = cfOut(); let ch = false; // hapus / ubah data scan ikut memperbarui antrean
+    ops.forEach(([c, k, v]) => { if (c !== 'codfail') return; const id = k === 'del' ? v : v.id; if (!m[id]) return; ch = true; if (k === 'del') delete m[id]; else m[id] = JSON.parse(JSON.stringify(v)) });
+    if (ch) cfOutSave(m) }
   for (let i = 0; i < ops.length; i += 300) {
-    const b = db.batch();
+    const b = db.batch(), sent = ops.slice(i, i + 300).filter(o => o[0] === 'codfail' && o[1] !== 'del').map(o => JSON.parse(JSON.stringify(o[2])));
     ops.slice(i, i + 300).forEach(([c, k, v]) => {
       const ref = db.collection(c).doc(k === 'del' ? v : v[c === 'admins' ? 'username' : 'id']);
       k === 'del' ? b.delete(ref) : b.set(ref, v);
     });
     const t = setTimeout(() => failSync({ message: 'tidak ada respon dari server, data belum terkirim' }), 12000);
-    b.commit().then(() => { clearTimeout(t); SYNCST.srv = true; syncEval() }).catch(e => { clearTimeout(t); failSync(e) });
+    b.commit().then(() => { clearTimeout(t); if (sent.length) cfOutDone(sent); SYNCST.srv = true; syncEval() }).catch(e => { clearTimeout(t); failSync(e) });
   }
   return true;
 }
@@ -346,7 +364,7 @@ function startSync() {
     on('pstock', (a, fc) => pstock = fixAdm('pstock', a, fc).sort((x, y) => y.ts - x.ts));
     // koleksi besar yang jarang dipakai: baru dibaca dari server saat menunya dibuka (hemat kuota baca & lebih ringan saat web dibuka)
     lazyOn('scans', (a, fc) => { scans = fixAdm('scans', a, fc); scCache = null });
-    lazyOn('codfail', a => codfail = a);
+    lazyOn('codfail', a => codfail = cfOutMerge(a));
     lazyOn('hitrec', a => hitRecs = a.sort((x, y) => y.ts - x.ts));
     lazyOn('secemp', a => secEmp = a); // Security: karyawan + status izin keluar yang sedang berjalan
     lazyOn('seclog', a => secLog = a); // Security: rekap izin keluar
