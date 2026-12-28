@@ -31,12 +31,22 @@
     const id = 'no_' + day + '_' + preOf(adm), k = 'k' + hash(key);
     const pick = m => m[k] || Math.max(0, ...Object.values(m)) + 1;
     if (!db) { const all = store.get('pp_sjno', {}), m = all[id] || (all[id] = {}), n = m[k] = pick(m); store.set('pp_sjno', all); return Promise.resolve(n) }
-    const ref = db.collection('sjup').doc(id);
-    return withTimeout(db.runTransaction(async t => {
-      const x = await t.get(ref), m = (x.exists && x.data().m) || {}, n = pick(m);
-      if (!m[k]) t.set(ref, { ts: Date.now(), m: { [k]: n } }, { merge: true });
-      return n;
-    }));
+    return serverNo(db.collection('sjup').doc(id), k);
+  }
+  // Tanpa transaction (sering gagal di jaringan yang membatasi Firestore): tiap permintaan dicatat dengan jam server, nomor = urutan jam server.
+  // Dua Picker yang submit bersamaan tetap mendapat nomor berbeda, dan urutan yang sudah terbit tidak bergeser.
+  async function serverNo(ref, k) {
+    const read = async () => { const x = await withTimeout(ref.get({ source: 'server' })); return (x.exists && x.data()) || {} };
+    const ms = v => v ? v.seconds * 1e6 + Math.floor((v.nanoseconds || 0) / 1e3) : 0; // mikrodetik
+    let x = await read();
+    if (x.m && x.m[k]) return x.m[k];
+    if (!(x.q && x.q[k])) {
+      await withTimeout(ref.set({ ts: Date.now(), q: { [k]: firebase.firestore.FieldValue.serverTimestamp() } }, { merge: true }));
+      x = await read();
+    }
+    const q = x.q || {}; if (!q[k]) throw new Error('nomor belum tercatat di server');
+    const rank = Object.keys(q).filter(o => ms(q[o]) < ms(q[k]) || (ms(q[o]) === ms(q[k]) && o <= k)).length;
+    return Math.max(0, ...Object.values(x.m || {})) + rank; // m = nomor yang sudah terbit dengan cara lama
   }
   const dKey = d => d.gk + '#' + d.rev;
   const hash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0; return h.toString(36) };
@@ -245,7 +255,7 @@
           : `<button type="button" class="sj-xb" data-sjx="${esc(d.dk)}" data-id="${esc(r.id)}" title="Hilangkan dari daftar" aria-label="Hilangkan dari daftar">✕</button>`}</td>` : ''}</tr>`).join('') + '</tbody>';
       const ni = add.size ? `Ada ${add.size} produk baru (kuning) yang masuk dari menu Pengajuan dan sudah digabung ke surat jalan ini. Cek lalu Submit lagi. ` : newS.size ? `Produk berwarna kuning = pengajuan baru yang baru digabung. ` : '';
       const oi = ni + (others.length && !add.size ? `Sudah disubmit oleh ${esc(others.join(', '))}; silang mereka tampil di sini, Anda bebas membatalkan / menambah. Hasil Anda masuk Gudang Sukses terpisah atas nama akun Anda. ` : '');
-      if (editable) foot = `<div class="sj-ft">${rm.size ? `<button type="button" class="lnk" data-sjrs="${esc(d.dk)}">Batalkan semua silang (${rm.size})</button>` : (oi ? `<span class="sj-info">${oi}</span>` : '<span></span>')}<span class="sj-bt"><button type="button" class="btn" data-sjsub="${esc(d.dk)}"${nKeep || d.mine ? '' : ' disabled'}>${d.mine ? 'Submit produk baru' : 'Submit'}</button></span></div>`;
+      if (editable) foot = `<div class="sj-ft">${rm.size ? `<button type="button" class="lnk" data-sjrs="${esc(d.dk)}">Batalkan semua silang (${rm.size})</button>` : (oi ? `<span class="sj-info">${oi}</span>` : '<span></span>')}<span class="sj-bt"><button type="button" class="btn" data-sjsub="${esc(d.dk)}"${(nKeep || d.mine) && !sending.has(d.dk) ? '' : ' disabled'}>${sending.has(d.dk) ? 'Memproses…' : d.mine ? 'Submit produk baru' : 'Submit'}</button></span></div>`;
       else foot = `<div class="sj-ft"><span class="sj-info">Anda submit ${esc(fmt(d.mine.at))} ${hm(d.mine.at)}. ${oi}Cetak di menu Gudang Sukses.</span></div>`;
     } else {
       const addS = new Set(d.subList.length === 1 ? d.subList[0].added || [] : []); // barang tambahan (kuning)
@@ -363,15 +373,17 @@
     // submit baru mengambil nomor dulu; submit tambahan memakai nomor induk. delAt: surat jalan yang pernah dihapus mendapat nomor baru
     const prev = (sjs.find(x => x.id === id) || {}).subs, delAt = (prev && prev[u] && prev[u].delAt) || 0;
     const getNo = d.mine ? Promise.resolve(d.no) : takeNo(d.day, d.adm, id + '|' + u + '|' + delAt);
-    sending.add(dk); if (!d.mine) msg('#pkMsg', 'Mengambil nomor surat jalan…', true);
+    sending.add(dk); if (!d.mine) { msg('#pkMsg', 'Mengambil nomor surat jalan…', true); render('pk') }
     getNo.then(n => {
       if (!d.mine) { p.subs[u].no = n; if (!d.id) p.no = n }
       const label = sjNo(Object.assign({}, d, { no: n, f2: d.mine ? d.f2 : true }));
       setDraft(dk, null);
       const saved = patch([p]); render('pk');
       return saved.then(() => msg('#pkMsg', label + (d.mine ? ' diperbarui dengan produk baru.' : ' berhasil disubmit.') + ' Status: Menunggu di Print (cetak di menu Gudang Sukses).', true));
-    }).catch(() => msg('#pkMsg', 'Gagal menyimpan. Surat jalan butuh internet untuk mengambil nomor. Periksa koneksi lalu submit lagi.'))
-      .then(() => sending.delete(dk));
+    }).catch(e => {
+      const t = 'Gagal submit (' + ((e && (e.code || e.message)) || '?') + '). Periksa koneksi lalu klik Submit lagi.';
+      console.error('submit sj', e); msg('#pkMsg', t); toast(t, 8000);
+    }).then(() => { sending.delete(dk); render('pk') });
   }
   // tanda hapus (surat jalan disembunyikan; data pengajuan tidak ikut terhapus)
   function tomb(d) {
