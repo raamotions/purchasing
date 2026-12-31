@@ -70,13 +70,23 @@
     return { out, changed: [...changed], st };
   }
 
+  // Membaca memakai koneksi terpisah tanpa cache & tanpa pendengar realtime, agar tidak bentrok dengan koneksi utama
+  // (penyebab error "FIRESTORE INTERNAL ASSERTION FAILED: Unexpected state" saat Download). Menulis tetap lewat koneksi utama.
+  function baca(c, id) {
+    if (typeof firebase === 'undefined' || !firebase.apps) return db.collection(c);
+    const hr = HR_ON && (['returns', 'codfail', 'hitrec'].includes(c) || (c === 'settings' && ['cfdata', 'hitung'].includes(id)));
+    const name = hr ? 'exim-hr' : 'exim';
+    let app = firebase.apps.find(a => a.name === name);
+    if (!app) { app = firebase.initializeApp(hr ? FIREBASE_HR : FIREBASE_CONFIG, name); app.firestore().settings({ experimentalAutoDetectLongPolling: true, merge: true }) }
+    return app.firestore().collection(c);
+  }
   const rows = async q => Object.fromEntries((await q.get()).docs.map(d => [d.id, d.data()]));
   const each = async (list, fn) => { for (let i = 0; i < list.length; i += 25) await Promise.all(list.slice(i, i + 25).map(fn)) };
 
   async function collect(menu, from, to) {
     const data = {};
     for (const spec of MENUS[menu]) {
-      const [c, only] = spec.split(':'), col = db.collection(c);
+      const [c, only] = spec.split(':'), col = baca(c, only);
       if (only) { const d = await col.doc(only).get(); if (d.exists) (data[c] = data[c] || {})[only] = d.data(); continue }
       let q = col;
       const boss = typeof hasRole !== 'function' || (!!me && hasRole('Owner')); // Dev ikut dianggap Owner
@@ -87,7 +97,7 @@
     }
     const pids = new Set();
     ['records', 'hlog'].forEach(c => Object.values(data[c] || {}).forEach(r => (r.pids || (r.pid ? [r.pid] : [])).forEach(p => pids.add(p))));
-    if (pids.size) { data.photos = {}; await each([...pids], async p => { const d = await db.collection('photos').doc(p).get(); if (d.exists) data.photos[p] = d.data() }) }
+    if (pids.size) { data.photos = {}; await each([...pids], async p => { const d = await baca('photos').doc(p).get(); if (d.exists) data.photos[p] = d.data() }) }
     return { app: 'purchase-eko', v: 1, from: PROJ, menu, at: Date.now(), data };
   }
 
@@ -97,15 +107,15 @@
     for (const c of Object.keys(P.data)) {
       if (!ALLOWED.has(c) && c !== 'settings') continue;
       if (c === 'scans') {
-        const old = await rows(db.collection(c)), M = mergeScans(old, P.data[c]); stat[c] = M.st;
+        const old = await rows(baca(c)), M = mergeScans(old, P.data[c]); stat[c] = M.st;
         M.changed.forEach(id => { writes.push([c, id, M.out[id]]); if (old[id]) (backup[c] = backup[c] || {})[id] = old[id] });
         continue;
       }
-      const inc = P.data[c], col = db.collection(c), st = stat[c] = { add: 0, upd: 0, same: 0 };
+      const inc = P.data[c], col = baca(c), st = stat[c] = { add: 0, upd: 0, same: 0 };
       const ids = Object.keys(inc).filter(id => c !== 'settings' || SETTINGS_OK.includes(id));
       let old = {}, byName = null;
       if (c === 'products' || c === 'sjs') old = await rows(col);
-      else await each(ids, async id => { const d = await col.doc(id).get(); if (d.exists) old[id] = d.data() });
+      else await each(ids, async id => { const d = await (c === 'settings' ? baca(c, id) : col).doc(id).get(); if (d.exists) old[id] = d.data() });
       if (c === 'products') byName = new Map(Object.entries(old).map(([id, p]) => [low(p.name), id]));
       if (c === 'sjs') warn = clashes(old, inc);
       for (const id of ids) {
