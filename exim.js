@@ -1,4 +1,5 @@
-/* Download data tiap menu (PDF / Excel) + Upload & Gabung (khusus akun Dev, tampil di Data LAMA)
+/* Download data tiap menu (PDF / Excel) + Upload & Gabung (khusus akun Dev, di Data LAMA dan Data BARU)
+   - Di Data BARU, file dari Data LAMA masuk ke menu masing-masing; data Hitungan & Retur otomatis ke Firebase HR (wajib sandi).
    - Yang tampil di file HANYA data: dikelompokkan per bulan, dengan kolom seperti tabel di menunya.
    - Data mentah ikut disimpan tersembunyi (Excel: sheet "_DATA"; PDF: ditempel di akhir file) supaya upload kembali persis. Yang dibaca saat upload adalah data mentah itu.
    - Upload tidak pernah menghapus: data baru ditambahkan, data dobel digabung. Sebelum menulis, data yang akan tertimpa di-backup otomatis.
@@ -248,7 +249,7 @@
     modal.innerHTML = `<div class="box">${html}<div class="acts"><button type="button" class="btn ghost" data-n>Batal</button><button type="button" class="btn" data-y>${ok}</button></div></div>`;
     modal.hidden = false;
     modal.querySelector('[data-n]').onclick = () => { modal.hidden = true };
-    modal.querySelector('[data-y]').onclick = () => { fn(modal); modal.hidden = true };
+    modal.querySelector('[data-y]').onclick = () => { if (fn(modal) !== false) modal.hidden = true };
   }
   function download(menu, type) {
     ask(`<h3>Download ${type === 'pdf' ? 'PDF' : 'Excel'}</h3><p class="hint">Kosongkan tanggal untuk mengambil semua data. Rentang tanggal lebih hemat kuota Firebase.</p>
@@ -263,7 +264,10 @@
       });
     });
   }
-  const canUp = () => isDev() && PROJ === 'lama';
+  const canUp = () => isDev();
+  const namaData = () => 'Data ' + (PROJ === 'lama' ? 'LAMA' : 'BARU');
+  // Data Admin > Hitungan & Retur ada di Firebase HR: dari web utama wajib sandi (di web HR sandi sudah diminta saat masuk)
+  const perluSandi = (menu, writes) => HR_ON && !HR_MODE && (HR_PAGES.includes(menu) || writes.some(([c, id]) => ['returns', 'codfail', 'hitrec'].includes(c) || (c === 'settings' && SETTINGS_OK.includes(id))));
   function merge(files) {
     files = [...files].filter(f => /\.(pdf|xlsx)$/i.test(f.name));
     if (!canUp()) return; if (!files.length) return toast('Gunakan file PDF / Excel hasil tombol Data PDF / Data Excel.');
@@ -274,12 +278,20 @@
       if (!X.writes.length) { toast(f.name + ': semua data sudah sama, tidak ada yang diubah.'); setTimeout(next, 1500); return }
       const lines = Object.entries(X.stat).map(([c, s]) => `<li><b>${esc(c)}</b>: ${s.add} baru, ${s.upd} diperbarui, ${s.same} sama</li>`).join('');
       toast('Periksa ringkasan sebelum digabung.');
-      ask(`<h3>Gabung ke Data LAMA?</h3><p>${esc(f.name)} (asal: Data ${esc(String(P.from).toUpperCase())})</p><ul>${lines}</ul>
+      const pin = perluSandi(P.menu, X.writes);
+      ask(`<h3>Gabung ke ${namaData()}?</h3><p>${esc(f.name)} (asal: Data ${esc(String(P.from).toUpperCase())})</p><ul>${lines}</ul>
         ${X.warn.length ? `<p class="hint" style="color:#c0392b"><b>Peringatan: ${X.warn.length} nomor surat jalan kembar</b> (tanggal, admin, urut): ${esc(X.warn.slice(0, 8).join('; '))}</p>` : ''}
-        <p class="hint">Data yang akan tertimpa di-backup otomatis ke file Excel.</p>`, 'Gabungkan', () => run('Menggabungkan data…', async () => {
-        if (Object.keys(X.backup).length) saveExcel({ app: 'purchase-eko', v: 1, from: 'lama', menu: P.menu, at: Date.now(), backup: true, data: X.backup });
-        await apply(X.writes); toast(X.writes.length + ' data berhasil digabung.'); setTimeout(next, 1500);
-      }));
+        <p class="hint">Data yang akan tertimpa di-backup otomatis ke file Excel. Bila ada data yang sama, isi dari file yang dipakai.</p>
+        ${pin ? '<p><label>Sandi Admin &amp; Retur <input type="password" inputmode="numeric" maxlength="4" autocomplete="off" data-pin></label></p><p class="msg" data-pinmsg></p>' : ''}`, 'Gabungkan', m => {
+        if (pin && m.querySelector('[data-pin]').value !== HR_PIN) { m.querySelector('[data-pinmsg]').textContent = 'Kata sandi salah.'; return false }
+        run('Menggabungkan data…', async () => {
+        if (Object.keys(X.backup).length) saveExcel({ app: 'purchase-eko', v: 1, from: PROJ, menu: P.menu, at: Date.now(), backup: true, data: X.backup });
+        await apply(X.writes);
+        // Data Penjualan di-cache di perangkat: hapus cache agar data lama yang baru digabung ikut terbaca
+        if (X.writes.some(w => w[0] === 'sales')) { await djIdbDrop(); salesLoaded = false; await djLoad(true); g('', () => djRender()) }
+        toast(X.writes.length + ' data berhasil digabung.'); setTimeout(next, 1500);
+        });
+      });
     }) };
     next();
   }
@@ -336,6 +348,6 @@
     box.style.display = me ? 'flex' : 'none'; box.querySelector('[data-pull]').hidden = !isBoss(); box.querySelector('[data-pullx]').hidden = !(isBoss() && on);
   });
   syncPull(); setInterval(syncPull, 1000);
-  const sync = () => bars.forEach(b => { b.style.display = me ? 'flex' : 'none'; b.querySelector('[data-up]').hidden = !(PROJ === 'lama' && isDev()) });
+  const sync = () => bars.forEach(b => { b.style.display = me ? 'flex' : 'none'; b.querySelector('[data-up]').hidden = !isDev() });
   sync(); setInterval(sync, 1000);
 })();
