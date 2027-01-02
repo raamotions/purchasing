@@ -17,7 +17,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%F0%9F%9B%8D%EF%B8%8F%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css?v=79">
 <link rel="stylesheet" href="theme.css?v=3">
-<link rel="stylesheet" href="rapi.css?v=21">
+<link rel="stylesheet" href="rapi.css?v=22">
 <script>try{var _t=localStorage.getItem("ui_theme");if(_t)document.documentElement.setAttribute("data-theme",_t);document.documentElement.setAttribute("data-anim",localStorage.getItem("ui_anim")==="0"?"off":"on")}catch(e){}</script>
 </head>
 <body>
@@ -862,6 +862,7 @@
 <!-- MODAL EDIT LAPORAN BANDING -->
 <div class="modal" id="tmdl" hidden><div class="box">
   <h3>Edit Laporan Retur</h3>
+  <div class="edn" id="tmEd" hidden></div>
   <div class="row">
     <div><label>Tanggal input</label><input type="date" id="tmD"></div>
     <div><label>Jam</label><input class="tm24" id="tmT" placeholder="HH:MM" inputmode="numeric" maxlength="5" autocomplete="off" title="Format 24 jam, mis. 14:30"></div>
@@ -938,6 +939,7 @@
 <div class="modal" id="cfEdMdl" hidden><div class="box">
   <h3>Edit Data Scan</h3>
   <label>No. Resi</label><div><b id="cfEResi"></b></div>
+  <div class="edn" id="cfEEd" hidden></div>
   <label>Tanggal</label><input type="date" id="cfEDay">
   <label>Karung</label><select id="cfEK"></select>
   <div class="msg" id="cfEMsg"></div>
@@ -957,10 +959,18 @@
 <div class="modal" id="cfKgMdl" hidden><div class="box">
   <h3>Edit Karung</h3>
   <div id="cfKgInfo" style="margin-top:6px"></div>
+  <div class="edn" id="cfKgEd" hidden></div>
   <label>Tanggal</label><input type="date" id="cfKgDay">
   <label>Jumlah isi karung (PCS)</label><input type="number" id="cfKgKrg" min="1" inputmode="numeric">
   <div class="msg" id="cfKgMsg"></div>
   <div class="acts"><button class="btn ghost" id="cfKgCancel" type="button">Batal</button><button class="btn" id="cfKgOk" type="button">Simpan</button></div>
+</div></div>
+
+<!-- MODAL CATATAN EDIT (Barang Retur & COD Gagal, khusus Owner / Dev) -->
+<div class="modal" id="enmdl" hidden><div class="box" style="max-width:380px">
+  <h3 id="enTitle"></h3>
+  <div class="edn" id="enNote" hidden></div>
+  <div class="acts"><button class="btn ghost" id="enClose" type="button">Keluar</button><button class="btn" id="enEdit" type="button">Edit</button></div>
 </div></div>
 
 <!-- MODAL EDIT PURCHASE -->
@@ -1024,6 +1034,7 @@
 <!-- MODAL EDIT UPLOAD STOK / BARANG RETUR -->
 <div class="modal" id="sgmdl" hidden><div class="box">
   <h3 id="sgTitle"></h3>
+  <div class="edn" id="sgEd" hidden></div>
   <label>Nama</label><input id="sgName" list="brNames" autocomplete="off">
   <label>Varian <span style="font-weight:400">(kosongkan jika tidak ada)</span></label><input id="sgVar" list="brVars" autocomplete="off">
   <label>Qty (pcs)</label><input type="number" id="sgQty" min="1" inputmode="numeric">
@@ -1069,8 +1080,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="situs.js?v=2"></script>
-<script src="script.js?v=144"></script>
-<script src="cod.js?v=44"></script>
+<script src="script.js?v=145"></script>
+<script src="cod.js?v=45"></script>
 <script src="gudangsukses.js?v=28"></script>
 <script src="uploadsj.js?v=4"></script>
 <script src="exim.js?v=5"></script>

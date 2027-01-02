@@ -307,7 +307,7 @@ function cfEdFill() { // daftar karung mengikuti tanggal yang dipilih
 }
 function cfEdOpen(ids) {
   const rs = cfRecs([].concat(ids)); if (!rs.length) return;
-  cfEdIds = rs.map(r => r.id); $('#cfEResi').textContent = rs.length === 1 ? rs[0].resi : NF(rs.length) + ' resi dipilih'; $('#cfEDay').value = rs[0].day || dayWIB(rs[0].ts); cfEdFill(); msg('#cfEMsg', ''); $('#cfEdMdl').hidden = false;
+  cfEdIds = rs.map(r => r.id); $('#cfEResi').textContent = rs.length === 1 ? rs[0].resi : NF(rs.length) + ' resi dipilih'; $('#cfEDay').value = rs[0].day || dayWIB(rs[0].ts); cfEdFill(); msg('#cfEMsg', ''); editNote('#cfEEd', 'codfail', rs); $('#cfEdMdl').hidden = false;
 }
 $('#cfEDay').addEventListener('input', cfEdFill); $('#cfEDay').addEventListener('change', cfEdFill);
 $('#cfECancel').onclick = cfEdClose;
@@ -329,6 +329,7 @@ $('#cfEOk').onclick = () => {
     if (krg !== g.krg) { grown = krg; g.rows.forEach(z => { keep(z); z.krg = krg; changed.add(z) }) } // karung penuh: isinya otomatis bertambah
     rs.forEach(r => { keep(r); r.kid = kid; r.eks = g.eks; r.krg = krg; r.day = day; r.mv = 1; changed.add(r) });
   }
+  rs.forEach(touch);
   if (!commit(Array.from(changed).map(z => ['codfail', 'set', z]))) { snap.forEach((o, z) => Object.assign(z, o)); return msg('#cfEMsg', 'Penyimpanan penuh, perubahan tidak tersimpan.') }
   cfEdClose(); cfNew = false; cfSel.clear(); openState['cfd' + day] = true;
   msg('#cfMsg', (rs.length === 1 ? 'Resi ' + rs[0].resi : NF(rs.length) + ' resi') + ' dipindahkan ke ' + cfDay(day) + '.' + (grown ? ' Karung tujuan diperluas menjadi ' + NF(grown) + '/' + NF(grown) + ' PCS.' : ''), true); renderCf(true);
@@ -336,7 +337,7 @@ $('#cfEOk').onclick = () => {
 /* edit karung: tanggal dan jumlah isi */
 function cfKgOpen(k) {
   const g = cfGroups(codfail).find(x => x.k === k); if (!g) return;
-  cfKgK = k; $('#cfKgInfo').textContent = g.eks + ' · Karung ' + g.n + ' (' + NF(g.rows.length) + ' resi)'; $('#cfKgDay').value = g.day; $('#cfKgKrg').value = g.krg; msg('#cfKgMsg', ''); $('#cfKgMdl').hidden = false;
+  cfKgK = k; $('#cfKgInfo').textContent = g.eks + ' · Karung ' + g.n + ' (' + NF(g.rows.length) + ' resi)'; $('#cfKgDay').value = g.day; $('#cfKgKrg').value = g.krg; msg('#cfKgMsg', ''); editNote('#cfKgEd', 'codfail', g.rows); $('#cfKgMdl').hidden = false;
 }
 const cfKgClose = () => { $('#cfKgMdl').hidden = true; cfKgK = null };
 $('#cfKgCancel').onclick = cfKgClose;
@@ -348,7 +349,8 @@ $('#cfKgOk').onclick = () => {
   if (!(krg > 0)) return msg('#cfKgMsg', 'Isi jumlah karung (angka lebih dari 0).');
   if (krg < g.rows.length) return msg('#cfKgMsg', 'Jumlah karung tidak boleh kurang dari jumlah resi di dalamnya (' + NF(g.rows.length) + ').');
   const kid = g.rows[0].kid || 'k' + uid(), snap = g.rows.map(z => [z, { kid: z.kid, krg: z.krg, day: z.day, mv: z.mv }]);
-  g.rows.forEach(z => { z.kid = kid; z.krg = krg; z.day = day; z.mv = 1 });
+  const ubah = day !== g.day || krg !== g.krg;
+  g.rows.forEach(z => { z.kid = kid; z.krg = krg; z.day = day; z.mv = 1; if (ubah) touch(z) });
   if (!commit(g.rows.map(z => ['codfail', 'set', z]))) { snap.forEach(([z, o]) => Object.assign(z, o)); return msg('#cfKgMsg', 'Penyimpanan penuh, perubahan tidak tersimpan.') }
   cfKgClose(); openState['cfd' + day] = true; msg('#cfMsg', 'Karung diperbarui: ' + cfDay(day) + ', isi ' + NF(krg) + ' PCS.', true); renderCf(true);
 };
@@ -744,6 +746,8 @@ $('#cfGrp').addEventListener('click', e => {
   if (e.target.closest('input.cfck')) return; // centang tidak membuka / menutup grup
   const s = e.target.closest('summary'); if (s) { const d = s.parentElement; openState[d.dataset.k] = !d.open; return }
   const ed = e.target.closest('[data-cfedit]'); if (ed) return cfEdOpen(ed.dataset.cfedit);
+  const row = !e.target.closest('button,select,input,a,summary,.cfckc') && e.target.closest('tr[data-cfrow]');
+  if (row) { const r = codfail.find(z => z.id === row.dataset.cfrow); return r && openEditInfo('codfail', r, 'Resi ' + r.resi, () => cfEdOpen(r.id)) }
   const b = e.target.closest('[data-cfdel]');
   if (b) {
     const r = codfail.find(z => z.id === b.dataset.cfdel); if (!r) return;
@@ -778,12 +782,13 @@ $('#cfGrp').addEventListener('change', e => {
     renderCf(true); return;
   }
   const mn = e.target.closest('[data-cfmn]');
-  if (mn) { const r = codfail.find(z => z.id === mn.dataset.cfmn); if (!r) return; const v = scResi(mn.value); if (v) { r.mr = v; r.mm = 1 } else { delete r.mr; delete r.mm } commit([['codfail', 'set', r]]); cfRenderGrp(); return }
+  if (mn) { const r = codfail.find(z => z.id === mn.dataset.cfmn); if (!r) return; const v = scResi(mn.value); if (v) { r.mr = v; r.mm = 1 } else { delete r.mr; delete r.mm } touch(r); commit([['codfail', 'set', r]]); cfRenderGrp(); return }
   const ms = e.target.closest('[data-cfmst]');
   if (ms) { const rr = ms.dataset.cfmst, v = ms.value; if (!cfSave(cfM().map(x => { if (x.r !== rr) return x; const o = Object.assign({}, x); if (v && v !== 'Baik') o.st = v; else delete o.st; return o }), cfB())) alert('Gagal menyimpan Check Status.'); return }
   const st = e.target.closest('[data-cfst]'), ds = e.target.closest('[data-cfds]'), el = st || ds; if (!el) return;
   const r = codfail.find(z => z.id === (el.dataset.cfst || el.dataset.cfds)); if (!r) return;
   if (st) { r.st = st.value; if (!CF_MAN.includes(r.st) && r.mm) { delete r.mr; delete r.mm } } else r.ds = ds.value.trim(); // keluar dari status manual: isian manifest manual dilepas
+  touch(r);
   commit([['codfail', 'set', r]]);
   if (st) cfRenderGrp(); // warna baris dan keterangan di atas grup ikut berubah
 });
@@ -1068,7 +1073,7 @@ function cfJtMark(keys, on) { // tandai nomor manifest J&T (baris yang belum dis
 }
 function cfRecMark(ids, on) { // tandai resi J&T yang sudah discan
   const rs = cfRecs(ids); if (!rs.length) return true;
-  rs.forEach(r => { if (on) r.ok = 1; else delete r.ok });
+  rs.forEach(r => { if (!!r.ok !== on) touch(r); if (on) r.ok = 1; else delete r.ok });
   return commit(rs.map(r => ['codfail', 'set', r]));
 }
 $('#cfGrp').addEventListener('click', e => { // tombol "Sesuai semua / Batal semua" di judul karung; hapus manifest

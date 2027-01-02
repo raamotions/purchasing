@@ -1855,6 +1855,34 @@ function logH(menu, act, label, docs) {
   return ['hlog', 'set', e];
 }
 const histDocs = (bR, bRec, r) => [{ c: 'requests', b: bR, a: cl(r) }].concat(bRec.map(b => ({ c: 'records', b, a: cl(records.find(x => x.id === b.id)) })));
+/* ---------- catatan "terakhir diedit" di popup menu Retur (hanya Owner & Developer) ---------- */
+const touch = r => { r.ed = Date.now(); r.edBy = me ? me.name : ''; return r }; // dipanggil hanya saat pengguna benar-benar mengubah data
+function lastEdit(c, r) { // dari datanya sendiri; edit lama (sebelum ada catatan ini) dicari di Riwayat
+  if (r.ed) return { ts: r.ed, by: r.edBy };
+  let out = null;
+  hlog.forEach(h => {
+    if (h.act !== 'edit' || (out && out.ts >= h.ts) || !String(h.docs).includes(r.id)) return;
+    try { if (JSON.parse(h.docs).some(d => d.c === c && d.b && d.a && d.a.id === r.id)) out = { ts: h.ts, by: h.adm } } catch (e) { }
+  });
+  return out;
+}
+function editNote(sel, c, list) {
+  const el = $(sel); if (!el) return;
+  el.hidden = !(me && hasRole('Owner') && list.length); if (el.hidden) return;
+  const key = el.dataset.key = c + list.map(r => r.id).join();
+  const L = list.map(r => lastEdit(c, r)).filter(Boolean).sort((a, b) => b.ts - a.ts)[0];
+  if (!L && c !== 'codfail') { lazyEnsure('hlog'); if (!lazyReady('hlog')) { el.textContent = '✎ Memeriksa riwayat edit…'; setTimeout(() => { if (el.dataset.key === key) editNote(sel, c, list) }, 600); return } }
+  el.textContent = L ? '✎ Terakhir diedit: ' + tsFmt(L.ts).replace(' ', ' pukul ') + (L.by ? ' oleh ' + L.by : '') : '✎ Belum ada catatan edit';
+}
+// popup kecil untuk baris Barang Retur & COD Gagal
+let enCur = null;
+function openEditInfo(c, r, title, onEdit) {
+  if (!me || !hasRole('Owner') || !r) return;
+  enCur = onEdit; $('#enTitle').textContent = title; $('#enmdl').hidden = false; editNote('#enNote', c, [r]);
+}
+const closeEn = () => { $('#enmdl').hidden = true; enCur = null };
+$('#enClose').onclick = closeEn; $('#enmdl').addEventListener('mousedown', e => { if (e.target === $('#enmdl')) closeEn() });
+$('#enEdit').onclick = () => { const f = enCur; closeEn(); f && f() };
 // popup Yakin / Batal
 let yCb = null;
 function askYN(text, cb) { $('#yText').textContent = text; yCb = cb; $('#ymdl').hidden = false }
@@ -1917,6 +1945,7 @@ function applyDocs(docs) { // kembalikan tiap dokumen ke kondisi "sebelum"
     const arr = d.c === 'requests' ? reqs : d.c === 'records' ? records : d.c === 'downloads' ? downloads : d.c === 'returns' ? returns : d.c === 'pstock' ? pstock : d.c === 'rgoods' ? rgoods : d.c === 'seclog' ? secLog : null; if (!arr) return;
     if (!d.b) { if (d.a) { const j = arr.findIndex(x => x.id === d.a.id); if (j >= 0) arr.splice(j, 1); ops.push([d.c, 'del', d.a.id]) } return } // data yang dibuat oleh perubahan itu dibatalkan
     const i = arr.findIndex(x => x.id === d.b.id), o = cl(d.b);
+    if (d.a && (d.c === 'returns' || d.c === 'rgoods')) touch(o);
     i >= 0 ? arr[i] = o : arr.push(o); ops.push([d.c, 'set', o]);
   });
   if (!db && docs.some(d => d.c === 'seclog')) store.set('pp_seclog', secLog); // mode lokal
@@ -2152,7 +2181,7 @@ function openTEdit(id) {
   const r = returns.find(x => x.id === id); if (!r) return; tEd = id;
   $('#tmD').value = ymd(r.ts); $('#tmT').value = hm(r.ts); $('#tmCode').value = ''; $('#tmResi').value = r.resi; $('#tmOid').value = r.oid; $('#tmTiket').value = r.tiket || '';
   $('#tmDesk').value = r.desk || ''; $('#tmDueT').value = r.dueT || 'Cek Berkala'; $('#tmDue').value = r.due || ''; showDue('#tmDueT', '#tmDueW', '#tmDue');
-  $('#tmSt').value = r.status; $('#tmToko').value = r.toko || ''; $('#tmMp').value = r.mp || ''; $('#tmKet').value = r.ket || ''; $('#tmKomp').value = kompFmt(r.komp == null ? '' : String(r.komp).replace('.', ',')); msg('#tmMsg', ''); $('#tmdl').hidden = false;
+  $('#tmSt').value = r.status; $('#tmToko').value = r.toko || ''; $('#tmMp').value = r.mp || ''; $('#tmKet').value = r.ket || ''; $('#tmKomp').value = kompFmt(r.komp == null ? '' : String(r.komp).replace('.', ',')); msg('#tmMsg', ''); editNote('#tmEd', 'returns', [r]); $('#tmdl').hidden = false;
 }
 const closeT = () => { $('#tmdl').hidden = true; tEd = null };
 $('#tmCancel').onclick = closeT; $('#tmdl').addEventListener('mousedown', e => { if (e.target === $('#tmdl')) closeT() });
@@ -2171,6 +2200,7 @@ $('#tmSave').onclick = () => {
   const b = cl(r);
   Object.assign(r, { resi, oid, tiket: UC($('#tmTiket').value), desk: $('#tmDesk').value.trim(), dueT, due: dueT === 'Tanggal' ? due : '', status: $('#tmSt').value, toko: $('#tmToko').value.trim(), mp: $('#tmMp').value, ket: $('#tmKet').value.trim(), komp });
   if (dtCh) r.ts = new Date(d + 'T' + t).getTime();
+  if (JSON.stringify(b) !== JSON.stringify(r)) touch(r);
   if (!commit([['returns', 'set', r], logH('RETUR', 'edit', b.resi + ' · ' + b.oid, [{ c: 'returns', b, a: cl(r) }])])) return msg('#tmMsg', 'Penyimpanan penuh.');
   closeT(); renderBd();
 };
@@ -2201,7 +2231,8 @@ function openTDetail(id) {
     ['Status', '<span class="sb ' + stCls(r.status) + '">' + esc(r.status) + '</span>'],
     ['Deskripsi', esc(r.desk || '-')], ['Keterangan', esc(r.ket || '-')], ['Kompensasi', '<span class="' + ((r.komp || 0) < 0 ? 'late' : '') + '">' + rp(r.komp) + '</span>'], ['Admin', esc(r.adm || '-')]
   ];
-  $('#tdBody').innerHTML = '<div class="dl2">' + rows.map(([k, v]) => '<div class="k">' + k + '</div><div class="v">' + v + '</div>').join('') + '</div>';
+  $('#tdBody').innerHTML = '<div class="dl2">' + rows.map(([k, v]) => '<div class="k">' + k + '</div><div class="v">' + v + '</div>').join('') + '</div><div class="edn" id="tdEd" hidden></div>';
+  editNote('#tdEd', 'returns', [r]);
   $('#tdWa').hidden = !hasRole('Owner'); // tombol reminder WhatsApp hanya untuk Owner
   $('#tdmdl').hidden = false;
 }
@@ -2332,7 +2363,7 @@ function openSg(kind, id) {
   $('#sgTitle').textContent = kind === 'pstock' ? 'Edit Upload Stok' : sgCur.out ? 'Edit Pengeluaran Gudang' : 'Edit Barang Masuk Gudang';
   $('#sgName').value = kind === 'pstock' ? r.prod : r.name; $('#sgVar').value = r.vn || ''; $('#sgQty').value = Math.abs(r.qty); $('#sgName').disabled = $('#sgVar').disabled = sgCur.out;
   $('#sgCondW').hidden = kind === 'pstock' || sgCur.out; $('#sgCond').value = r.cond || 'Baik'; $('#sgKet').value = (sgCur.out ? r.note : r.ket) || '';
-  brLists(normName($('#sgName').value)); msg('#sgMsg', ''); $('#sgmdl').hidden = false;
+  brLists(normName($('#sgName').value)); msg('#sgMsg', ''); editNote('#sgEd', 'rgoods', kind === 'rgoods' ? [r] : []); $('#sgmdl').hidden = false;
 }
 const closeSg = () => { $('#sgmdl').hidden = true; sgCur = null };
 $('#sgCancel').onclick = closeSg; $('#sgmdl').addEventListener('mousedown', e => { if (e.target === $('#sgmdl')) closeSg() });
@@ -2356,6 +2387,7 @@ $('#sgSave').onclick = () => {
     if (!RBAD.includes(cond)) { const pr = ensureProd(name, vn); if (pr.changed) ops.push(['products', 'set', pr.p]) }
     Object.assign(r, { name, vn, qty: q, cond, ket }); ops.push(['rgoods', 'set', r]);
   }
+  if (!isP && JSON.stringify(b0) !== JSON.stringify(r)) touch(r);
   ops.push(logH(isP ? 'UPLOAD STOK' : 'BARANG GUDANG', 'edit', (!isP && b0.qty < 0 ? 'Pengeluaran ' : '') + (isP ? b0.prod : b0.name) + (b0.vn ? ' · ' + b0.vn : '') + ' · ' + Math.abs(b0.qty) + ' pcs', [{ c: isP ? 'pstock' : 'rgoods', b: b0, a: cl(r) }]));
   if (!commit(ops)) return msg('#sgMsg', 'Penyimpanan penuh.');
   closeSg(); refresh(); renderProducts();
@@ -2410,7 +2442,7 @@ function brFiltered() {
 function renderBr() {
   const L = brFiltered(), V = L.slice(0, 200), bad = L.filter(e => RBAD.includes(brCondOf(e)));
   $('#brList').innerHTML = sumBar([stag('Total data', NF(L.length)), stag('Total item', NF(sumK2(L, e => e.qty)) + ' pcs')]) + (V.length
-    ? `<div class="tw"><table style="min-width:860px"><thead><tr><th>No</th><th>Waktu</th><th>Nama Barang</th><th>Varian</th><th>Qty</th><th>Kondisi</th><th>Keterangan</th><th>Admin</th><th></th></tr></thead><tbody>${V.map((e, i) => `<tr>
+    ? `<div class="tw"><table style="min-width:860px"><thead><tr><th>No</th><th>Waktu</th><th>Nama Barang</th><th>Varian</th><th>Qty</th><th>Kondisi</th><th>Keterangan</th><th>Admin</th><th></th></tr></thead><tbody>${V.map((e, i) => `<tr data-brrow="${e.id}">
       <td>${i + 1}</td><td class="nw">${fmt(e.ts)}${tm(e.ts)}</td><td><b>${esc(e.name)}</b></td><td>${e.vn ? sw(gdColor(e.name, e.vn), e.vn) + ' ' + esc(e.vn) : '-'}</td><td>${nfm(e.qty)} pcs</td>
       <td><span class="tag ${RBAD.includes(brCondOf(e)) ? 'out' : 'in'}">${esc(brCondOf(e))}</span></td><td><div class="wrapc">${esc(e.ket || '-')}</div></td><td>${esc(e.adm || '-')}</td>
       <td class="nw"><button class="btn ghost sm" data-bredit="${e.id}" type="button">Edit</button> <button class="btn ghost sm" data-brdel="${e.id}" type="button">Hapus</button></td></tr>`).join('')}</tbody></table></div>` + (L.length > V.length ? '<div class="hint2">Menampilkan 200 terbaru dari ' + nfm(L.length) + ' data. Gunakan filter untuk mempersempit.</div>' : '')
@@ -2422,6 +2454,8 @@ $('#brFReset').onclick = () => { BRF.forEach(x => $(x).value = ''); $('#brFQ')._
 $('#brList').addEventListener('click', e => {
   const ed = e.target.closest('[data-bredit]'), dl = e.target.closest('[data-brdel]');
   if (ed) return openSg('rgoods', ed.dataset.bredit);
+  const row = !e.target.closest('button') && e.target.closest('tr[data-brrow]');
+  if (row) { const r = rgoods.find(x => x.id === row.dataset.brrow); return r && openEditInfo('rgoods', r, r.name + (r.vn ? ' · ' + r.vn : ''), () => openSg('rgoods', r.id)) }
   if (dl) {
     const id = dl.dataset.brdel, r0 = rgoods.find(x => x.id === id); if (!r0) return;
     askYN('Yakin menghapus barang retur ' + r0.name + (r0.vn ? ' · ' + r0.vn : '') + ' (' + r0.qty + ' pcs, ' + brCondOf(r0) + ')?' + (gdUse(r0) ? ' Stok di Barang Gudang dan Database Produk ikut berkurang.' : ''), () => {
@@ -2535,7 +2569,7 @@ $('#geSave').onclick = () => {
   if (isNaN(q) || q < 0) return msg('#geMsg', 'Qty tersedia harus angka 0 atau lebih.');
   const ops = [], renamed = name !== geCur.name || vn !== geCur.vn;
   const ldocs = [], oldLbl = geCur.name + (geCur.vn ? ' · ' + geCur.vn : '');
-  if (renamed) geEntries(geCur).forEach(e => { const b = cl(e); e.name = name; e.vn = vn; ops.push(['rgoods', 'set', e]); ldocs.push({ c: 'rgoods', b, a: cl(e) }) }); // nama / varian diganti di semua catatan
+  if (renamed) geEntries(geCur).forEach(e => { const b = cl(e); e.name = name; e.vn = vn; touch(e); ops.push(['rgoods', 'set', e]); ldocs.push({ c: 'rgoods', b, a: cl(e) }) }); // nama / varian diganti di semua catatan
   const diff = q - gdAvail(rgoods, name, vn); // selisih qty dicatat sebagai koreksi stok
   if (diff) {
     const e = diff > 0 ? { id: uid(), ts: Date.now(), name, vn, qty: diff, kind: 'in', cond: 'Baik', ket: 'Koreksi stok', note: '', adm: me ? me.name : '' } : { id: uid(), ts: Date.now(), name, vn, qty: diff, kind: 'out', note: 'Koreksi stok', adm: me ? me.name : '' };
