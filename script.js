@@ -3398,15 +3398,15 @@ $('#scXls').onclick = () => {
 
 /* ---------- ROLE & HAK AKSES ---------- */
 const ROLES = ['Admin', 'Gudang', 'Picker', 'Adm. Sukses', 'Packing', 'Owner', 'Retur', 'Security', 'Tamu']; // Tamu = masuk tanpa akun
-const PAGES = { pg: 'Pengajuan', in: 'Input Barang Masuk', pu: 'Purchase', dl: 'Download', rw: 'Riwayat', pr: 'Database Produk', gd: 'Barang Gudang', rt: 'Input Retur', bd: 'Laporan Retur', br: 'Barang Retur', scn: 'Scan (Packing)', sc: 'Data Scanner', dj: 'Data Penjualan', cf: 'COD Gagal', gs: 'Gudang Sukses', pk: 'Picker Gudang', ow: 'Dashboard Khusus (gembok)', hg: 'Admin › Hitungan', sq: 'Security' };
+const PAGES = { pg: 'Pengajuan', in: 'Input Barang Masuk', pu: 'Purchase', dl: 'Download', rw: 'Riwayat', pr: 'Database Produk', gd: 'Barang Gudang', rt: 'Input Retur', bd: 'Laporan Retur', br: 'Barang Retur', scn: 'Scan (Packing)', sc: 'Data Scanner', dj: 'Data Penjualan', cf: 'COD Gagal', gs: 'Gudang Sukses', pk: 'Picker Gudang', us: 'Upload Surat Jalan', ow: 'Dashboard Khusus (gembok)', hg: 'Admin › Hitungan', sq: 'Security' };
 const DEF_PERMS = {
   Admin: ['dl', 'rw', 'pr', 'gd', 'rt', 'bd', 'br', 'cf', 'dj', 'ow', 'hg'],
-  Gudang: ['pr', 'gd', 'gs'],
-  Picker: ['pg', 'in', 'pu', 'gd', 'gs', 'pk'],
-  'Adm. Sukses': ['gs', 'pk'],
+  Gudang: ['pr', 'gd', 'gs', 'us'],
+  Picker: ['pg', 'in', 'pu', 'gd', 'gs', 'pk', 'us'],
+  'Adm. Sukses': ['gs', 'pk', 'us'],
   Packing: ['gd', 'scn', 'sc'],
-  Owner: ['pg', 'in', 'pu', 'dl', 'rw', 'pr', 'gd', 'rt', 'bd', 'br', 'cf', 'scn', 'sc', 'dj', 'ow', 'hg', 'gs', 'pk', 'sq'],
-  Dev: ['pg', 'in', 'pu', 'dl', 'rw', 'pr', 'gd', 'rt', 'bd', 'br', 'cf', 'scn', 'sc', 'dj', 'ow', 'hg', 'gs', 'pk', 'sq'], // sama seperti Owner
+  Owner: ['pg', 'in', 'pu', 'dl', 'rw', 'pr', 'gd', 'rt', 'bd', 'br', 'cf', 'scn', 'sc', 'dj', 'ow', 'hg', 'gs', 'pk', 'us', 'sq'],
+  Dev: ['pg', 'in', 'pu', 'dl', 'rw', 'pr', 'gd', 'rt', 'bd', 'br', 'cf', 'scn', 'sc', 'dj', 'ow', 'hg', 'gs', 'pk', 'us', 'sq'], // sama seperti Owner
   Retur: ['rt', 'bd', 'br', 'cf', 'gd'],
   Security: ['sq'],
   Tamu: ['dl', 'rw', 'pr', 'gd']
@@ -3427,7 +3427,9 @@ const DEF_DESC = {
 let rolesCfg = null, roleDirty = false; // pengaturan role yang disimpan pemilik (menimpa default)
 const permsOf = r => { // halaman baru (belum ada saat pengaturan disimpan) ikut aturan default role sampai pemilik menyimpan ulang
   const c = rolesCfg && rolesCfg.perms && rolesCfg.perms[r]; if (!c) return DEF_PERMS[r] || [];
-  const seen = rolesCfg.seen || OLD_KEYS; return c.concat((DEF_PERMS[r] || []).filter(k => !seen.includes(k) && !c.includes(k)));
+  const seen = rolesCfg.seen || OLD_KEYS, list = c.concat((DEF_PERMS[r] || []).filter(k => k !== 'us' && !seen.includes(k) && !c.includes(k)));
+  if (!seen.includes('us') && list.includes('gs')) list.push('us'); // Upload Surat Jalan belum pernah disimpan: ikut Gudang Sukses role itu
+  return list;
 };
 const descAll = () => roleList().map(r => roleList().length > 1 ? r + ': ' + descOf(r) : descOf(r)).join(' | ');
 const descOf = r => (rolesCfg && rolesCfg.desc && rolesCfg.desc[r]) || DEF_DESC[r] || '';
@@ -3441,20 +3443,22 @@ const roleName = () => roleList().join(' + ');
 const myAcc = () => me ? (admins.find(x => x.username === me.username) || me) : null;
 // akses = role (gabungan bila role ganda), lalu ditimpa pengaturan PER AKUN: a.deny = halaman yang diblokir, a.allow = halaman yang diizinkan khusus akun ini
 const baseCan = (a, k) => rolesOf(a).some(r => permsOf(r).includes(k));
-const effCan = (a, k) => (a.deny || []).includes(k) ? false : (a.allow || []).includes(k) ? true : baseCan(a, k);
+// Upload Surat Jalan yang belum diatur khusus untuk akun ini mengikuti pengecualian Gudang Sukses akun itu
+const ovKey = (a, k) => k === 'us' && !(a.deny || []).includes(k) && !(a.allow || []).includes(k) ? 'gs' : k;
+const effCan = (a, k) => { const o = ovKey(a, k); return (a.deny || []).includes(o) ? false : (a.allow || []).includes(o) ? true : baseCan(a, k) };
 const can = k => {
   if (k === 'pf') return !!me;
   if (HR_MODE && !HR_PAGES.includes(k)) return false; // web Hitungan & Retur hanya menu itu
   if (k === 'hs') return can('dl') || can('rw');
-  if (k === 'us') return PROJ === 'baru' && can('gs'); // Upload Surat Jalan: hanya Data BARU, mengikuti akses Gudang Sukses
+  if (k === 'us' && PROJ !== 'baru') return false; // Upload Surat Jalan hanya ada di Data BARU
   if (k === 'sq' && PROJ === 'lama') return false; // menu Security hanya ada di Data BARU
   if (hasRole('Owner')) return true; // Owner & Dev selalu boleh semua halaman
-  const a = myAcc(); if (a && (a.deny || a.allow)) { if ((a.deny || []).includes(k)) return false; if ((a.allow || []).includes(k)) return true }
+  const a = myAcc(); if (a && (a.deny || a.allow)) { const o = ovKey(a, k); if ((a.deny || []).includes(o)) return false; if ((a.allow || []).includes(o)) return true }
   return roleList().some(r => permsOf(r).includes(k));
 };
 // halaman awal mengikuti tugas utama; menu Retur hanya jadi halaman awal untuk role Retur
 const HOME = [['Owner', 'pg'], ['Dev', 'pg'], ['Picker', 'pg'], ['Adm. Sukses', 'gs'], ['Packing', 'scn'], ['Gudang', 'pr'], ['Retur', 'rt'], ['Security', 'sq'], ['Admin', 'pr']];
-const firstPage = () => { const mine = roleList(), h = HOME.find(([r, p]) => mine.includes(r) && can(p)); return h ? h[1] : ['pg', 'in', 'pu', 'scn', 'pr', 'gd', 'sc', 'dj', 'hg', 'dl', 'rw', 'rt', 'bd', 'br', 'cf', 'gs', 'pk', 'sq'].find(can) };
+const firstPage = () => { const mine = roleList(), h = HOME.find(([r, p]) => mine.includes(r) && can(p)); return h ? h[1] : ['pg', 'in', 'pu', 'scn', 'pr', 'gd', 'sc', 'dj', 'hg', 'dl', 'rw', 'rt', 'bd', 'br', 'cf', 'gs', 'pk', 'us', 'sq'].find(can) };
 let superDone = false;
 async function ensureSuper() { // dibuat sekali per sesi bila belum ada; bila ada, dipastikan tetap role-nya (password yang sudah diganti tidak ditimpa)
   if (superDone) return; superDone = true;
@@ -3693,13 +3697,13 @@ function tabAkses() {
     return `<td class="acx${ov ? ' ov' : ''}" title="${ov ? 'Pengecualian akun ini (berbeda dari role)' : 'Mengikuti role'}"><input type="checkbox" data-ac="${esc(a.username)}|${k}"${eff ? ' checked' : ''}${lock ? ' disabled' : ''}></td>`;
   };
   const rows = L.map(a => { const nOv = (a.deny || []).length + (a.allow || []).length; return `<tr><td class="acn"><b>${esc(a.name)}</b><div class="tm">@${esc(a.username)} · ${esc(rolesOf(a).join(' + '))}</div>${nOv ? `<button type="button" class="lnk" data-acreset="${esc(a.username)}">Kembalikan ke role (${nOv} pengecualian)</button>` : ''}</td>${ks.map(k => cell(a, k)).join('')}</tr>` }).join('');
-  return `<div class="card"><h3>Akses per Akun</h3><p class="hint">Atur menu mana saja yang boleh dibuka <b>tiap akun</b>. Centang = boleh, kosong = tidak boleh. Kotak berlatar kuning = pengecualian khusus akun itu (berbeda dari role-nya); perubahan langsung tersimpan. Owner &amp; Developer selalu penuh. Menu <b>Security</b> hanya aktif di Data BARU. Pembatasan berlaku di tampilan aplikasi.</p>
+  return `<div class="card"><h3>Akses per Akun</h3><p class="hint">Atur menu mana saja yang boleh dibuka <b>tiap akun</b>. Centang = boleh, kosong = tidak boleh. Kotak berlatar kuning = pengecualian khusus akun itu (berbeda dari role-nya); perubahan langsung tersimpan. Owner &amp; Developer selalu penuh. Menu <b>Upload Surat Jalan</b> dan <b>Security</b> hanya aktif di Data BARU. Pembatasan berlaku di tampilan aplikasi.</p>
   <div class="tw"><table class="ot acm"><thead><tr><th class="acn">Akun</th>${ks.map(k => `<th class="acx" title="${esc(PAGES[k])}">${esc(PAGES[k])}</th>`).join('')}</tr></thead><tbody>${rows || `<tr><td colspan="${ks.length + 1}" class="empty">Belum ada akun.</td></tr>`}</tbody></table></div></div>`;
 }
 async function setAccess(u, k, on) { // simpan pengecualian satu halaman untuk satu akun (bila sama dengan role, pengecualian dihapus)
   if (isSys(u)) return renderOw();
   const a = admins.find(x => x.username === u); if (!a || !PAGES[k]) return;
-  const al = (a.allow || []).filter(x => x !== k), dn = (a.deny || []).filter(x => x !== k), base = baseCan(a, k);
+  const al = (a.allow || []).filter(x => x !== k), dn = (a.deny || []).filter(x => x !== k), base = effCan(Object.assign({}, a, { allow: al, deny: dn }), k); // nilai akun ini bila halaman ini tidak diatur khusus
   if (on && !base) al.push(k); else if (!on && base) dn.push(k);
   const rec = Object.assign({}, a); if (al.length) rec.allow = al; else delete rec.allow; if (dn.length) rec.deny = dn; else delete rec.deny;
   await saveAcc(rec);
